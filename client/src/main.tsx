@@ -1,0 +1,71 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router';
+import { AuthProvider, useAuth } from './lib/auth.tsx';
+import { ToastProvider } from './lib/toast.tsx';
+import { LangBoundary, LanguageProvider } from './lib/i18n.tsx';
+import { Layout } from './components/Layout.tsx';
+import { AuthPage } from './pages/AuthPage.tsx';
+import { HomePage } from './pages/HomePage.tsx';
+import { NewPrintPage } from './pages/NewPrintPage.tsx';
+import { MyPrintsPage } from './pages/MyPrintsPage.tsx';
+import { PrintersPage } from './pages/PrintersPage.tsx';
+import { FilamentsPage } from './pages/FilamentsPage.tsx';
+import { QueuePage } from './pages/QueuePage.tsx';
+import { SettingsPage } from './pages/SettingsPage.tsx';
+import { AccountPage } from './pages/AccountPage.tsx';
+import './styles/fonts.css';
+import './styles/tokens.css';
+import './styles.css';
+
+function AppRoutes() {
+  const { me } = useAuth();
+  const location = useLocation();
+  const signedIn = !!me.user;
+  const isAdmin = me.user?.role === 'admin';
+
+  if (!signedIn) {
+    return (
+      <Routes>
+        <Route path="/register" element={<AuthPage mode="register" />} />
+        <Route path="/login" element={<AuthPage mode="login" />} />
+        <Route path="*" element={<Navigate to="/login" replace state={{ from: location.pathname }} />} />
+      </Routes>
+    );
+  }
+
+  const from = (location.state as { from?: string } | null)?.from;
+  return (
+    <Routes>
+      <Route path="/login" element={<Navigate to={from ?? '/'} replace />} />
+      <Route path="/register" element={<Navigate to="/" replace />} />
+      <Route element={<Layout />}>
+        <Route index element={<HomePage />} />
+        <Route path="new" element={<NewPrintPage />} />
+        <Route path="prints" element={<MyPrintsPage />} />
+        <Route path="printers" element={<PrintersPage />} />
+        <Route path="filament" element={<FilamentsPage />} />
+        <Route path="account" element={<AccountPage />} />
+        {isAdmin && <Route path="queue" element={<QueuePage />} />}
+        {isAdmin && <Route path="settings" element={<SettingsPage />} />}
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <BrowserRouter>
+      <LanguageProvider>
+        <ToastProvider>
+          <AuthProvider>
+            <LangBoundary>
+              <AppRoutes />
+            </LangBoundary>
+          </AuthProvider>
+        </ToastProvider>
+      </LanguageProvider>
+    </BrowserRouter>
+  </StrictMode>,
+);

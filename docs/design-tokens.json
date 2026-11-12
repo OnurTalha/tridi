@@ -1,0 +1,381 @@
+{
+  "name": "Tridi",
+  "version": 1,
+  "color": {
+    "themes": [
+      {
+        "id": "light",
+        "name": "Light"
+      },
+      {
+        "id": "dark",
+        "name": "Dark"
+      }
+    ],
+    "tokens": [
+      {
+        "name": "plate",
+        "value": {
+          "light": "#F7F3EC",
+          "dark": "#15130F"
+        },
+        "usage": "Page background — the build plate everything sits on."
+      },
+      {
+        "name": "surface",
+        "value": {
+          "light": "#FFFDF9",
+          "dark": "#1E1B17"
+        },
+        "usage": "Cards, panels, dialogs and inputs, on plate."
+      },
+      {
+        "name": "sunken",
+        "value": {
+          "light": "#EFE9DF",
+          "dark": "#110F0C"
+        },
+        "usage": "Wells: the 3D preview stage, code, empty states, the track of a progress bar."
+      },
+      {
+        "name": "line",
+        "value": {
+          "light": "#E2D9CB",
+          "dark": "#34302A"
+        },
+        "usage": "Hairlines between rows and around cards (decorative, not a control edge). Also the neutral badge fill."
+      },
+      {
+        "name": "line-strong",
+        "value": {
+          "light": "#8C8174",
+          "dark": "#776F64"
+        },
+        "usage": "Control borders: inputs, secondary buttons, checkboxes. 3:1 on surface and plate in both themes."
+      },
+      {
+        "name": "ink",
+        "value": {
+          "light": "#1F1B16",
+          "dark": "#F3EDE4"
+        },
+        "usage": "Primary text and the mark's layers; on plate, surface, sunken and line."
+      },
+      {
+        "name": "ink-muted",
+        "value": {
+          "light": "#6B6157",
+          "dark": "#ABA195"
+        },
+        "usage": "Secondary text, metadata, units after a number; on plate, surface and sunken."
+      },
+      {
+        "name": "filament",
+        "value": {
+          "light": "#C4441A",
+          "dark": "#FF7A45"
+        },
+        "usage": "The brand colour — hot filament. Primary action, the mark's top layer, 'printing' state, links, focus. As text on plate or surface (4.5:1+)."
+      },
+      {
+        "name": "filament-strong",
+        "value": {
+          "light": "#A3360F",
+          "dark": "#FF9466"
+        },
+        "usage": "Filament-coloured text on filament-soft (badges, selected rows)."
+      },
+      {
+        "name": "filament-soft",
+        "value": {
+          "light": "#FCE6D8",
+          "dark": "#3A1E12"
+        },
+        "usage": "Tinted fills behind filament-strong text: 'printing' badge, selected spool, active nav item."
+      },
+      {
+        "name": "on-filament",
+        "value": {
+          "light": "#FFFFFF",
+          "dark": "#15130F"
+        },
+        "usage": "Text and icons on a filament fill (primary button label). Dark in the dark theme, never literal white there."
+      },
+      {
+        "name": "pei",
+        "value": {
+          "light": "#85600F",
+          "dark": "#E2B64F"
+        },
+        "usage": "Gold of a textured PEI plate. Money: what someone owes, the price total accent. As text on plate, surface or pei-soft."
+      },
+      {
+        "name": "pei-soft",
+        "value": {
+          "light": "#F6EBCF",
+          "dark": "#33280F"
+        },
+        "usage": "Fill behind pei text — the 'owes' chip, the payments summary."
+      },
+      {
+        "name": "done",
+        "value": {
+          "light": "#1C6E8C",
+          "dark": "#5FB8D6"
+        },
+        "usage": "'Ready' / finished state. Deliberately blue-teal, not green, so it never relies on hue against 'failed'. Text on plate, surface or done-soft."
+      },
+      {
+        "name": "done-soft",
+        "value": {
+          "light": "#DDEEF3",
+          "dark": "#10303B"
+        },
+        "usage": "Fill behind done text."
+      },
+      {
+        "name": "failed",
+        "value": {
+          "light": "#B0213F",
+          "dark": "#FF6B85"
+        },
+        "usage": "Failed, cancelled, destructive actions, low-filament warnings. Text on plate, surface or failed-soft. Always paired with a word and an icon."
+      },
+      {
+        "name": "failed-soft",
+        "value": {
+          "light": "#F8DDE2",
+          "dark": "#3D1219"
+        },
+        "usage": "Fill behind failed text."
+      },
+      {
+        "name": "focus",
+        "value": "{filament}",
+        "usage": "Keyboard focus ring: 2px solid, offset 2px over the page colour. Alias of filament (3:1+ on every surface)."
+      },
+      {
+        "name": "link",
+        "value": "{filament}",
+        "usage": "Inline links — alias of filament; underline on hover."
+      }
+    ]
+  },
+  "type": {
+    "fonts": [],
+    "families": {
+      "display": "\"Bricolage Grotesque\", ui-sans-serif, system-ui, sans-serif",
+      "sans": "\"Instrument Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "mono": "\"JetBrains Mono\", ui-monospace, \"SF Mono\", Menlo, monospace"
+    },
+    "groups": [
+      {
+        "name": "Display",
+        "family": "display",
+        "styles": [
+          {
+            "name": "display-xl",
+            "fontSize": "56px",
+            "lineHeight": "60px",
+            "fontWeight": 800,
+            "letterSpacing": "-0.02em",
+            "sample": "Bir şey bas.",
+            "usage": "Marketing / empty home only. One per page."
+          },
+          {
+            "name": "display",
+            "fontSize": "40px",
+            "lineHeight": "44px",
+            "fontWeight": 800,
+            "letterSpacing": "-0.02em",
+            "sample": "Your prints",
+            "usage": "Page titles."
+          },
+          {
+            "name": "title",
+            "fontSize": "26px",
+            "lineHeight": "32px",
+            "fontWeight": 700,
+            "letterSpacing": "-0.01em",
+            "sample": "Phone stand",
+            "usage": "Card and dialog titles, the model name on a request."
+          },
+          {
+            "name": "heading",
+            "fontSize": "19px",
+            "lineHeight": "26px",
+            "fontWeight": 700,
+            "sample": "Filament inventory",
+            "usage": "Section headings inside a page."
+          }
+        ]
+      },
+      {
+        "name": "Text",
+        "family": "sans",
+        "styles": [
+          {
+            "name": "body-lg",
+            "fontSize": "17px",
+            "lineHeight": "26px",
+            "fontWeight": 400,
+            "sample": "Ready around 18:40 today, after two prints ahead of you.",
+            "usage": "Lead sentences, the 'when it will be ready' line."
+          },
+          {
+            "name": "body",
+            "fontSize": "15px",
+            "lineHeight": "22px",
+            "fontWeight": 400,
+            "sample": "Sliced with your A1 profile, 0.20 mm layers.",
+            "usage": "Default UI text."
+          },
+          {
+            "name": "label",
+            "fontSize": "14px",
+            "lineHeight": "20px",
+            "fontWeight": 600,
+            "sample": "Filament colour",
+            "usage": "Form labels, buttons, table headers, nav."
+          },
+          {
+            "name": "caption",
+            "fontSize": "13px",
+            "lineHeight": "18px",
+            "fontWeight": 400,
+            "sample": "Draft saved · 2 min ago",
+            "usage": "Helper text, timestamps, footnotes."
+          }
+        ]
+      },
+      {
+        "name": "Figures",
+        "family": "mono",
+        "styles": [
+          {
+            "name": "figure-lg",
+            "fontSize": "30px",
+            "lineHeight": "36px",
+            "fontWeight": 600,
+            "letterSpacing": "-0.01em",
+            "sample": "₺184,50",
+            "usage": "The one number that matters on a screen: total price, time left."
+          },
+          {
+            "name": "figure",
+            "fontSize": "15px",
+            "lineHeight": "22px",
+            "fontWeight": 500,
+            "sample": "3 h 12 min · 46.8 g",
+            "usage": "Every measured value in running text or tables: time, grams, %, layers, money."
+          },
+          {
+            "name": "figure-sm",
+            "fontSize": "12px",
+            "lineHeight": "16px",
+            "fontWeight": 500,
+            "letterSpacing": "0.02em",
+            "sample": "PD12 · AMS 2",
+            "usage": "Request numbers, AMS slot ids, file names."
+          }
+        ]
+      }
+    ]
+  },
+  "spacing": {
+    "tokens": [
+      {
+        "name": "layer-gap",
+        "value": "3px",
+        "usage": "The gap between stacked 'layers' — LayerProgress segments, stacked chips."
+      },
+      {
+        "name": "space-1",
+        "value": "4px",
+        "usage": "Icon-to-label gap, badge padding."
+      },
+      {
+        "name": "space-2",
+        "value": "8px",
+        "usage": "Gap inside controls and between tight items."
+      },
+      {
+        "name": "space-3",
+        "value": "12px",
+        "usage": "Gap between buttons; row padding in lists."
+      },
+      {
+        "name": "space-4",
+        "value": "16px",
+        "usage": "Card padding (compact), form field spacing; the mobile page gutter."
+      },
+      {
+        "name": "space-5",
+        "value": "24px",
+        "usage": "Card padding (default), gap between cards."
+      },
+      {
+        "name": "space-6",
+        "value": "32px",
+        "usage": "Between page sections; desktop gutter."
+      },
+      {
+        "name": "space-7",
+        "value": "48px",
+        "usage": "Above page titles, around empty states."
+      },
+      {
+        "name": "space-8",
+        "value": "64px",
+        "usage": "Hero spacing on the home and sign-in pages."
+      }
+    ]
+  },
+  "radius": {
+    "tokens": [
+      {
+        "name": "radius-sm",
+        "value": "6px",
+        "usage": "Badges, chips, inputs' inner elements, LayerProgress segments."
+      },
+      {
+        "name": "radius-md",
+        "value": "10px",
+        "usage": "Buttons, inputs, segmented controls."
+      },
+      {
+        "name": "radius-lg",
+        "value": "16px",
+        "usage": "Cards, dialogs, the 3D preview stage."
+      },
+      {
+        "name": "radius-pill",
+        "value": "999px",
+        "usage": "Filament swatches (spools are round) and the EN | TR switch track."
+      }
+    ]
+  },
+  "shadow": {
+    "tokens": [
+      {
+        "name": "shadow-card",
+        "value": {
+          "light": "0 1px 0 rgba(31,27,22,0.04), 0 2px 10px rgba(31,27,22,0.05)",
+          "dark": "0 1px 0 rgba(0,0,0,0.5)"
+        },
+        "usage": "Cards on plate. Quiet — borders do most of the work."
+      },
+      {
+        "name": "shadow-pop",
+        "value": {
+          "light": "0 8px 28px rgba(31,27,22,0.14), 0 1px 3px rgba(31,27,22,0.08)",
+          "dark": "0 8px 28px rgba(0,0,0,0.6), 0 1px 3px rgba(0,0,0,0.5)"
+        },
+        "usage": "Menus, popovers, dialogs, toasts."
+      }
+    ]
+  },
+  "meta": {
+    "source": "Designed from scratch for Tridi from the Print Desk README."
+  }
+}

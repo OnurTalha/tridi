@@ -1,0 +1,242 @@
+import type {
+  CostBreakdown,
+  Filament,
+  ModelAnalysis,
+  Printer,
+  PrinterAvailability,
+  PrintSettings,
+  Quote,
+  QuoteIssue,
+  QuoteSlot,
+  Settings,
+  SlicedInfo,
+} from '../shared/types.ts';
+
+// Tunables for the geometry-based estimate. These are rough on purpose; the per-printer
+// flow rate is the main calibration knob.
+const LAYER_OVERHEAD_S = 1.8; // travel, z-hop, layer change
+const MIN_LAYER_TIME_S = 5; // slicers slow down tiny layers so they can cool
+const SUPPORT_FRACTION = 0.15; // extra material when supports are on, as a fraction of model volume
+const PURGE_LINE_MM3 = 400; // prime line / skirt per print
+const COLOR_CHANGE_S = 55; // AMS-style filament swap
+const COLOR_CHANGE_G = 0.4; // flushed material per swap
+const DEFAULT_DENSITY = 1.24;
+
+export interface QuoteContext {
+  analysis: ModelAnalysis;
+  printer: Printer;
+  availability: PrinterAvailability | undefined;
+  settings: PrintSettings;
+  quantity: number;
+  /** Chosen spool for each slot of the model. */
+  slotFilaments: Map<number, Filament | null>;
+  app: Settings;
+  /** Exact numbers from server-side slicing, when ready. */
+  slicerResult?: SlicedInfo | null;
+  slicing: Quote['slicing'];
+}
+
+const filamentArea = (diameter: number) => Math.PI * (diameter / 2) ** 2;
+
+function gramsToMeters(grams: number, f: Filament | null): number {
+  const density = f?.density || DEFAULT_DENSITY;
+  const area = filamentArea(f?.diameter || 1.75);
+  return grams / density / area; // g / (g/cm³) = cm³ = 1000 mm³; / mm² = mm * 1000 → m
+}
+
+function metersToGrams(meters: number, f: Filament | null): number {
+  const density = f?.density || DEFAULT_DENSITY;
+  return meters * filamentArea(f?.diameter || 1.75) * density; // m * mm² = 1000 mm³ = cm³
+}
+
+function roundUp(value: number, step: number): number {
+  if (!(step > 0)) return Math.round(value * 100) / 100;
+  return Math.ceil(value / step - 1e-9) * step;
+}
+
+function fits(size: [number, number, number], p: Printer): 'yes' | 'rotated' | 'no' {
+  const [x, y, z] = size;
+  if (z > p.buildZ) return 'no';
+  if (x <= p.buildX && y <= p.buildY) return 'yes';
+  if (y <= p.buildX && x <= p.buildY) return 'rotated';
+  return 'no';
+}
+
+const sameMaterial = (a: string, b: string) => {
+  const norm = (s: string) => s.toUpperCase().replace(/[^A-Z]/g, '');
+  const x = norm(a), y = norm(b);
+  return x.startsWith(y) || y.startsWith(x);
+};
+
+export function computeQuote(ctx: QuoteContext): Quote {
+  const { analysis, printer, settings, app } = ctx;
+  const quantity = Math.max(1, Math.floor(ctx.quantity));
+  const issues: QuoteIssue[] = [];
+  const slots: QuoteSlot[] = [];
+  let unitTimeS: number;
+  let timeS: number;
+  const fileSliced = analysis.sliced && analysis.sliced.timeS > 0 ? analysis.sliced : null;
+  const exact = fileSliced ?? ctx.slicerResult ?? null;
+  const source: Quote['source'] = fileSliced ? 'sliced' : exact ? 'slicer' : 'geometry';
+
+  if (exact) {
+    unitTimeS = exact.timeS;
+    // Each copy is another run of the same plate, with a changeover between runs.
+    timeS = unitTimeS * quantity + (quantity - 1) * app.changeoverMinutes * 60;
+    // Filament the slicer used in slots the model analysis didn't list (e.g. support material) goes to the first slot.
+    const extra = exact.filaments.filter((f) => !analysis.slots.some((s) => s.slot === f.slot)).reduce((sum, f) => sum + f.grams, 0);
+    analysis.slots.forEach((s, i) => {
+      const f = ctx.slotFilaments.get(s.slot) ?? null;
+      const sf = exact.filaments.find((x) => x.slot === s.slot);
+      const unitGrams = (sf && sf.grams > 0 ? sf.grams : metersToGrams(sf?.meters ?? 0, f)) + (i === 0 ? extra : 0);
+      const grams = unitGrams * quantity;
+      slots.push({ slot: s.slot, filamentId: f?.id ?? null, grams, meters: gramsToMeters(grams, f), cost: 0 });
+    });
+    if (exact.plates > 1) issues.push({ level: 'info', message: `Includes all ${exact.plates} plates in this file.` });
+    if (source === 'slicer') {
+      issues.push({ level: 'info', message: `Exact numbers: sliced with Bambu Studio using ${printer.name}'s profile and your settings.` });
+    }
+  } else {
+    const mesh = analysis.mesh;
+    if (!mesh) throw new Error('No mesh to estimate from.');
+    const lh = settings.layerHeight;
+    const lineWidth = printer.nozzle * 1.05;
+    const wallT = settings.walls * lineWidth;
+    const topBottomT = Math.max(0.6, 4 * lh);
+    const shellT = 0.6 * wallT + 0.4 * topBottomT;
+    const shell = Math.min(mesh.volume, mesh.area * shellT);
+    const infill = (mesh.volume - shell) * (settings.infill / 100);
+    const supports = settings.supports ? mesh.volume * SUPPORT_FRACTION : 0;
+    const extruded = shell + infill + supports; // mm³ per copy
+
+    const layers = Math.max(1, Math.ceil(mesh.size[2] / lh));
+    const flow = printer.flowRate * Math.min(1.5, Math.max(0.45, (lh / 0.2) ** 0.75));
+    const perLayer = Math.max(extruded / layers / flow + LAYER_OVERHEAD_S, MIN_LAYER_TIME_S);
+    const colorChanges = analysis.slots.length > 1 ? Math.round(layers * (analysis.slots.length - 1) * 0.5) : 0;
+
+    unitTimeS = layers * perLayer + colorChanges * COLOR_CHANGE_S;
+    timeS = app.startupMinutes * 60 + unitTimeS * quantity;
+
+    for (const s of analysis.slots) {
+      const f = ctx.slotFilaments.get(s.slot) ?? null;
+      const density = f?.density || DEFAULT_DENSITY;
+      const unitGrams = ((extruded * s.share) / 1000) * density + colorChanges * COLOR_CHANGE_G * s.share;
+      const purge = ((PURGE_LINE_MM3 * s.share) / 1000) * density;
+      const grams = unitGrams * quantity + purge;
+      slots.push({ slot: s.slot, filamentId: f?.id ?? null, grams, meters: gramsToMeters(grams, f), cost: 0 });
+    }
+
+    const pending = ctx.slicing.status === 'queued' || ctx.slicing.status === 'running';
+    if (!pending) {
+      issues.push({
+        level: ctx.slicing.status === 'failed' ? 'warning' : 'info',
+        message:
+          ctx.slicing.status === 'failed'
+            ? `Couldn't slice this automatically (${ctx.slicing.message ?? 'unknown error'}), so these numbers are estimated from the model shape (±25%).`
+            : (ctx.slicing.message ??
+              'Estimated from the model shape, so actual time and filament can differ by roughly ±25%. Uploading a sliced file (.gcode.3mf) gives exact numbers.'),
+      });
+    }
+    if (colorChanges > 0) {
+      issues.push({ level: 'info', message: `Multi-colour: about ${colorChanges} filament swaps are included in the estimate.` });
+    }
+  }
+
+  // Filament checks and material cost. The same spool may be used for several slots.
+  let material = 0;
+  const needBySpool = new Map<number, { f: Filament; grams: number }>();
+  for (const slot of slots) {
+    const f = ctx.slotFilaments.get(slot.slot) ?? null;
+    const label = analysis.slots.length > 1 ? `colour ${slot.slot}` : 'your print';
+    if (!f) {
+      issues.push({ level: 'error', message: `Pick a filament for ${label}.` });
+      continue;
+    }
+    const need = needBySpool.get(f.id) ?? { f, grams: 0 };
+    need.grams += slot.grams;
+    needBySpool.set(f.id, need);
+    const wanted = analysis.slots.find((s) => s.slot === slot.slot)?.type;
+    if (wanted && !sameMaterial(wanted, f.material)) {
+      issues.push({ level: 'warning', message: `The file expects ${wanted} for ${label}, but you picked ${f.material}.` });
+    }
+    slot.cost = (slot.grams / 1000) * f.costPerKg * (1 + app.wastePct / 100);
+    material += slot.cost;
+  }
+  for (const { f, grams } of needBySpool.values()) {
+    if (!f.active) issues.push({ level: 'error', message: `${f.colorName} ${f.material} is no longer available.` });
+    else if (f.available < grams) {
+      issues.push({
+        level: 'error',
+        message: `Not enough ${f.colorName} ${f.material}: this needs ${Math.ceil(grams)} g but only ${Math.max(0, Math.floor(f.available))} g is free.`,
+      });
+    }
+  }
+
+  // Printer checks.
+  if (!printer.active) issues.push({ level: 'error', message: `${printer.name} is no longer in service.` });
+  if (analysis.slots.length > printer.maxColors) {
+    issues.push({
+      level: 'error',
+      message: `This print uses ${analysis.slots.length} filaments, but ${printer.name} can only load ${printer.maxColors} at a time.`,
+    });
+  }
+  if (analysis.mesh) {
+    const fit = fits(analysis.mesh.maxPartSize, printer);
+    const [x, y, z] = analysis.mesh.maxPartSize.map(Math.round);
+    if (fit === 'no') {
+      issues.push({
+        level: 'warning',
+        message: `At ${x} × ${y} × ${z} mm the model is bigger than ${printer.name}'s build area (${printer.buildX} × ${printer.buildY} × ${printer.buildZ} mm). It may need scaling or splitting.`,
+      });
+    }
+  }
+  const slicedFor = analysis.sliced?.printerModel;
+  const normModel = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (source === 'sliced' && slicedFor && printer.model && normModel(slicedFor) !== normModel(printer.model)) {
+    issues.push({ level: 'warning', message: `This file was sliced for a ${slicedFor}, not a ${printer.model}.` });
+  }
+  if (ctx.availability && !ctx.availability.available) {
+    issues.push({ level: 'warning', message: `${printer.name} is currently ${printer.status}. Your print will wait until it is back.` });
+  }
+
+  const hours = timeS / 3600;
+  const electricity = (printer.powerWatts / 1000) * hours * app.electricityPrice;
+  const machine = hours * printer.hourlyRate;
+  const subtotal = material + electricity + machine;
+  const markup = subtotal * (app.markupPct / 100);
+  let total = subtotal + markup + app.baseFee;
+  const minimumApplied = total < app.minCharge;
+  if (minimumApplied) total = app.minCharge;
+  total = roundUp(total, app.roundTo);
+
+  const cost: CostBreakdown = {
+    material: round2(material),
+    electricity: round2(electricity),
+    machine: round2(machine),
+    markup: round2(markup),
+    fee: round2(app.baseFee),
+    minimumApplied,
+    total: round2(total),
+  };
+
+  const startAt = ctx.availability?.nextFreeAt ?? null;
+  const endAt = startAt ? new Date(Date.parse(startAt) + timeS * 1000).toISOString() : null;
+  const grams = slots.reduce((s, x) => s + x.grams, 0);
+
+  return {
+    source,
+    slicing: ctx.slicing,
+    timeS: Math.round(timeS),
+    unitTimeS: Math.round(unitTimeS),
+    grams: round2(grams),
+    meters: round2(slots.reduce((s, x) => s + x.meters, 0)),
+    slots: slots.map((s) => ({ ...s, grams: round2(s.grams), meters: round2(s.meters), cost: round2(s.cost) })),
+    cost,
+    startAt,
+    endAt,
+    issues,
+    canSubmit: !issues.some((i) => i.level === 'error'),
+  };
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;

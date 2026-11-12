@@ -1,0 +1,155 @@
+/* Tridi — generated from docs/design-tokens.json by scripts/design-tokens.ts. Do not edit; run npm run design:tokens. */
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --plate: #F7F3EC; /* Page background — the build plate everything sits on. */
+  --surface: #FFFDF9; /* Cards, panels, dialogs and inputs, on plate. */
+  --sunken: #EFE9DF; /* Wells: the 3D preview stage, code, empty states, the track of a progress bar. */
+  --line: #E2D9CB; /* Hairlines between rows and around cards (decorative, not a control edge). Also the neutral badge fill. */
+  --line-strong: #8C8174; /* Control borders: inputs, secondary buttons, checkboxes. 3:1 on surface and plate in both themes. */
+  --ink: #1F1B16; /* Primary text and the mark's layers; on plate, surface, sunken and line. */
+  --ink-muted: #6B6157; /* Secondary text, metadata, units after a number; on plate, surface and sunken. */
+  --filament: #C4441A; /* The brand colour — hot filament. Primary action, the mark's top layer, 'printing' state, links, focus. As text on plate or surface (4.5:1+). */
+  --filament-strong: #A3360F; /* Filament-coloured text on filament-soft (badges, selected rows). */
+  --filament-soft: #FCE6D8; /* Tinted fills behind filament-strong text: 'printing' badge, selected spool, active nav item. */
+  --on-filament: #FFFFFF; /* Text and icons on a filament fill (primary button label). Dark in the dark theme, never literal white there. */
+  --pei: #85600F; /* Gold of a textured PEI plate. Money: what someone owes, the price total accent. As text on plate, surface or pei-soft. */
+  --pei-soft: #F6EBCF; /* Fill behind pei text — the 'owes' chip, the payments summary. */
+  --done: #1C6E8C; /* 'Ready' / finished state. Deliberately blue-teal, not green, so it never relies on hue against 'failed'. Text on plate, surface or done-soft. */
+  --done-soft: #DDEEF3; /* Fill behind done text. */
+  --failed: #B0213F; /* Failed, cancelled, destructive actions, low-filament warnings. Text on plate, surface or failed-soft. Always paired with a word and an icon. */
+  --failed-soft: #F8DDE2; /* Fill behind failed text. */
+  --focus: var(--filament); /* Keyboard focus ring: 2px solid, offset 2px over the page colour. Alias of filament (3:1+ on every surface). */
+  --link: var(--filament); /* Inline links — alias of filament; underline on hover. */
+  --shadow-card: 0 1px 0 rgba(31,27,22,0.04), 0 2px 10px rgba(31,27,22,0.05); /* Cards on plate. Quiet — borders do most of the work. */
+  --shadow-pop: 0 8px 28px rgba(31,27,22,0.14), 0 1px 3px rgba(31,27,22,0.08); /* Menus, popovers, dialogs, toasts. */
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --plate: #15130F;
+  --surface: #1E1B17;
+  --sunken: #110F0C;
+  --line: #34302A;
+  --line-strong: #776F64;
+  --ink: #F3EDE4;
+  --ink-muted: #ABA195;
+  --filament: #FF7A45;
+  --filament-strong: #FF9466;
+  --filament-soft: #3A1E12;
+  --on-filament: #15130F;
+  --pei: #E2B64F;
+  --pei-soft: #33280F;
+  --done: #5FB8D6;
+  --done-soft: #10303B;
+  --failed: #FF6B85;
+  --failed-soft: #3D1219;
+  --focus: var(--filament);
+  --link: var(--filament);
+  --shadow-card: 0 1px 0 rgba(0,0,0,0.5);
+  --shadow-pop: 0 8px 28px rgba(0,0,0,0.6), 0 1px 3px rgba(0,0,0,0.5);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --plate: #15130F;
+    --surface: #1E1B17;
+    --sunken: #110F0C;
+    --line: #34302A;
+    --line-strong: #776F64;
+    --ink: #F3EDE4;
+    --ink-muted: #ABA195;
+    --filament: #FF7A45;
+    --filament-strong: #FF9466;
+    --filament-soft: #3A1E12;
+    --on-filament: #15130F;
+    --pei: #E2B64F;
+    --pei-soft: #33280F;
+    --done: #5FB8D6;
+    --done-soft: #10303B;
+    --failed: #FF6B85;
+    --failed-soft: #3D1219;
+    --focus: var(--filament);
+    --link: var(--filament);
+    --shadow-card: 0 1px 0 rgba(0,0,0,0.5);
+    --shadow-pop: 0 8px 28px rgba(0,0,0,0.6), 0 1px 3px rgba(0,0,0,0.5);
+  }
+}
+
+:root {
+  --layer-gap: 3px; /* The gap between stacked 'layers' — LayerProgress segments, stacked chips. */
+  --space-1: 4px; /* Icon-to-label gap, badge padding. */
+  --space-2: 8px; /* Gap inside controls and between tight items. */
+  --space-3: 12px; /* Gap between buttons; row padding in lists. */
+  --space-4: 16px; /* Card padding (compact), form field spacing; the mobile page gutter. */
+  --space-5: 24px; /* Card padding (default), gap between cards. */
+  --space-6: 32px; /* Between page sections; desktop gutter. */
+  --space-7: 48px; /* Above page titles, around empty states. */
+  --space-8: 64px; /* Hero spacing on the home and sign-in pages. */
+  --radius-sm: 6px; /* Badges, chips, inputs' inner elements, LayerProgress segments. */
+  --radius-md: 10px; /* Buttons, inputs, segmented controls. */
+  --radius-lg: 16px; /* Cards, dialogs, the 3D preview stage. */
+  --radius-pill: 999px; /* Filament swatches (spools are round) and the EN | TR switch track. */
+
+  --font-display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Instrument Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --type-display-xl: 800 56px/60px var(--font-display); /* Marketing / empty home only. One per page. */
+  --type-display-xl-size: 56px;
+  --type-display-xl-line: 60px;
+  --type-display-xl-weight: 800;
+  --type-display-xl-tracking: -0.02em;
+  --type-display: 800 40px/44px var(--font-display); /* Page titles. */
+  --type-display-size: 40px;
+  --type-display-line: 44px;
+  --type-display-weight: 800;
+  --type-display-tracking: -0.02em;
+  --type-title: 700 26px/32px var(--font-display); /* Card and dialog titles, the model name on a request. */
+  --type-title-size: 26px;
+  --type-title-line: 32px;
+  --type-title-weight: 700;
+  --type-title-tracking: -0.01em;
+  --type-heading: 700 19px/26px var(--font-display); /* Section headings inside a page. */
+  --type-heading-size: 19px;
+  --type-heading-line: 26px;
+  --type-heading-weight: 700;
+  --type-heading-tracking: normal;
+  --type-body-lg: 400 17px/26px var(--font-sans); /* Lead sentences, the 'when it will be ready' line. */
+  --type-body-lg-size: 17px;
+  --type-body-lg-line: 26px;
+  --type-body-lg-weight: 400;
+  --type-body-lg-tracking: normal;
+  --type-body: 400 15px/22px var(--font-sans); /* Default UI text. */
+  --type-body-size: 15px;
+  --type-body-line: 22px;
+  --type-body-weight: 400;
+  --type-body-tracking: normal;
+  --type-label: 600 14px/20px var(--font-sans); /* Form labels, buttons, table headers, nav. */
+  --type-label-size: 14px;
+  --type-label-line: 20px;
+  --type-label-weight: 600;
+  --type-label-tracking: normal;
+  --type-caption: 400 13px/18px var(--font-sans); /* Helper text, timestamps, footnotes. */
+  --type-caption-size: 13px;
+  --type-caption-line: 18px;
+  --type-caption-weight: 400;
+  --type-caption-tracking: normal;
+  --type-figure-lg: 600 30px/36px var(--font-mono); /* The one number that matters on a screen: total price, time left. */
+  --type-figure-lg-size: 30px;
+  --type-figure-lg-line: 36px;
+  --type-figure-lg-weight: 600;
+  --type-figure-lg-tracking: -0.01em;
+  --type-figure: 500 15px/22px var(--font-mono); /* Every measured value in running text or tables: time, grams, %, layers, money. */
+  --type-figure-size: 15px;
+  --type-figure-line: 22px;
+  --type-figure-weight: 500;
+  --type-figure-tracking: normal;
+  --type-figure-sm: 500 12px/16px var(--font-mono); /* Request numbers, AMS slot ids, file names. */
+  --type-figure-sm-size: 12px;
+  --type-figure-sm-line: 16px;
+  --type-figure-sm-weight: 500;
+  --type-figure-sm-tracking: 0.02em;
+}

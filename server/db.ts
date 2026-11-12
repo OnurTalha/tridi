@@ -1,0 +1,179 @@
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import path from 'node:path';
+import { DATA_DIR, UPLOAD_DIR } from './config.ts';
+
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+export const db = new DatabaseSync(path.join(DATA_DIR, 'printdesk.db'));
+db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+
+const NOW = `(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`;
+
+// Append new migrations to the end; never edit one that has shipped.
+const migrations: string[] = [
+  `
+  CREATE TABLE users (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+
+  CREATE TABLE sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL
+  );
+
+  CREATE TABLE settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+
+  CREATE TABLE printers (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    model TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'idle',
+    build_x REAL NOT NULL DEFAULT 256,
+    build_y REAL NOT NULL DEFAULT 256,
+    build_z REAL NOT NULL DEFAULT 256,
+    nozzle REAL NOT NULL DEFAULT 0.4,
+    max_colors INTEGER NOT NULL DEFAULT 1,
+    flow_rate REAL NOT NULL DEFAULT 7,
+    power_watts REAL NOT NULL DEFAULT 120,
+    hourly_rate REAL NOT NULL DEFAULT 0,
+    busy_until TEXT,
+    notes TEXT NOT NULL DEFAULT '',
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+
+  CREATE TABLE filaments (
+    id INTEGER PRIMARY KEY,
+    material TEXT NOT NULL,
+    brand TEXT NOT NULL DEFAULT '',
+    color_name TEXT NOT NULL,
+    color_hex TEXT NOT NULL,
+    spool_weight REAL NOT NULL DEFAULT 1000,
+    remaining REAL NOT NULL DEFAULT 1000,
+    cost_per_kg REAL NOT NULL DEFAULT 0,
+    density REAL NOT NULL DEFAULT 1.24,
+    diameter REAL NOT NULL DEFAULT 1.75,
+    notes TEXT NOT NULL DEFAULT '',
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+
+  CREATE TABLE uploads (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    filename TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    format TEXT NOT NULL,
+    analysis TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+
+  CREATE TABLE jobs (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    upload_id TEXT NOT NULL REFERENCES uploads(id) ON DELETE CASCADE,
+    printer_id INTEGER REFERENCES printers(id) ON DELETE SET NULL,
+    title TEXT NOT NULL,
+    notes TEXT NOT NULL DEFAULT '',
+    source_url TEXT NOT NULL DEFAULT '',
+    settings TEXT NOT NULL,
+    quantity INTEGER NOT NULL DEFAULT 1,
+    est_time_s INTEGER NOT NULL,
+    est_grams REAL NOT NULL,
+    estimate_source TEXT NOT NULL,
+    cost TEXT NOT NULL,
+    price REAL NOT NULL,
+    status TEXT NOT NULL DEFAULT 'queued',
+    status_note TEXT NOT NULL DEFAULT '',
+    paid INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    started_at TEXT,
+    finished_at TEXT,
+    updated_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  CREATE INDEX jobs_status ON jobs(status);
+  CREATE INDEX jobs_user ON jobs(user_id);
+  CREATE INDEX jobs_printer ON jobs(printer_id);
+
+  CREATE TABLE job_filaments (
+    job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    slot INTEGER NOT NULL,
+    filament_id INTEGER REFERENCES filaments(id) ON DELETE SET NULL,
+    material TEXT NOT NULL,
+    color_name TEXT NOT NULL,
+    color_hex TEXT NOT NULL,
+    grams REAL NOT NULL,
+    used_grams REAL,
+    PRIMARY KEY (job_id, slot)
+  );
+  CREATE INDEX job_filaments_filament ON job_filaments(filament_id);
+  `,
+  // v2: live printer status, server-side slicing, email notifications.
+  `
+  ALTER TABLE printers ADD COLUMN bambu_host TEXT NOT NULL DEFAULT '';
+  ALTER TABLE printers ADD COLUMN bambu_serial TEXT NOT NULL DEFAULT '';
+  ALTER TABLE printers ADD COLUMN bambu_access_code TEXT NOT NULL DEFAULT '';
+  ALTER TABLE printers ADD COLUMN bed_type TEXT NOT NULL DEFAULT 'Textured PEI Plate';
+  ALTER TABLE users ADD COLUMN email_notify INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE jobs ADD COLUMN slice_key TEXT;
+
+  CREATE TABLE slices (
+    key TEXT PRIMARY KEY,
+    upload_id TEXT NOT NULL REFERENCES uploads(id) ON DELETE CASCADE,
+    status TEXT NOT NULL,
+    error TEXT NOT NULL DEFAULT '',
+    result TEXT,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    finished_at TEXT
+  );
+  CREATE INDEX slices_upload ON slices(upload_id);
+  `,
+  // v3: drafts. An upload that hasn't been sent yet keeps the setup its owner was working on.
+  `
+  ALTER TABLE uploads ADD COLUMN draft TEXT;
+  ALTER TABLE uploads ADD COLUMN draft_updated_at TEXT;
+  CREATE INDEX uploads_user ON uploads(user_id);
+  `,
+  // v4: each person's language for the app and their emails ('' until first set).
+  `
+  ALTER TABLE users ADD COLUMN language TEXT NOT NULL DEFAULT '';
+  `,
+];
+
+const { user_version: current } = db.prepare('PRAGMA user_version').get() as { user_version: number };
+for (let v = current; v < migrations.length; v++) {
+  db.exec('BEGIN');
+  try {
+    db.exec(migrations[v]);
+    db.exec(`PRAGMA user_version = ${v + 1}`);
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+/** Run fn inside a write transaction. */
+export function tx<T>(fn: () => T): T {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const result = fn();
+    db.exec('COMMIT');
+    return result;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
+export const nowIso = () => new Date().toISOString();

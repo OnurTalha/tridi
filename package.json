@@ -1,0 +1,42 @@
+{
+  "name": "tridi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Tridi: a self-hosted print desk. Family and friends queue prints on your 3D printers and see filament stock, printer availability, time and cost.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node --watch-path=server --watch-path=shared server/index.ts",
+    "build": "vite build",
+    "start": "NODE_ENV=production node server/index.ts",
+    "typecheck": "tsc -p tsconfig.json && tsc -p client/tsconfig.json",
+    "i18n:check": "node scripts/i18n-check.ts",
+    "design:tokens": "node scripts/design-tokens.ts"
+  },
+  "dependencies": {
+    "express": "5.3.0",
+    "fflate": "0.8.3",
+    "mqtt": "5.16.1",
+    "nodemailer": "10.1.7"
+  },
+  "devDependencies": {
+    "@fontsource-variable/bricolage-grotesque": "5.3.0",
+    "@fontsource-variable/instrument-sans": "5.3.0",
+    "@fontsource-variable/jetbrains-mono": "5.3.0",
+    "@types/express": "5.0.6",
+    "@types/node": "24.19.2",
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
+    "@types/three": "0.186.0",
+    "@vitejs/plugin-react": "5.2.0",
+    "lucide-react": "1.62.0",
+    "react": "19.2.9",
+    "react-dom": "19.2.9",
+    "react-router": "7.18.5",
+    "three": "0.186.1",
+    "typescript": "5.9.3",
+    "vite": "7.3.7"
+  }
+}

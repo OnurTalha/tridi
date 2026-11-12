@@ -1,0 +1,313 @@
+/**
+ * Email notifications (SMTP via nodemailer). Everything is fire-and-forget: a slow or
+ * broken mail server never blocks a request; the last error is shown in Settings.
+ */
+import { createTransport } from 'nodemailer';
+import { db } from './db.ts';
+import { getSettings } from './settings.ts';
+import { CURRENCY } from '../shared/presets.ts';
+import { formatDuration, isLang, localeOf, translate, translateMessage, type Lang, type Vars } from '../shared/i18n.ts';
+import type { Job, Settings } from '../shared/types.ts';
+
+type Transport = ReturnType<typeof createTransport>;
+
+let transport: Transport | null = null;
+let transportKey = '';
+export let lastEmailError: string | null = null;
+
+function transportFor(s: Settings): Transport | null {
+  if (!s.smtpHost) return null;
+  const key = [s.smtpHost, s.smtpPort, s.smtpSecure, s.smtpUser, s.smtpPass].join('|');
+  if (!transport || key !== transportKey) {
+    transport?.close();
+    transport = createTransport({
+      host: s.smtpHost,
+      port: s.smtpPort || (s.smtpSecure ? 465 : 587),
+      secure: s.smtpSecure,
+      auth: s.smtpUser ? { user: s.smtpUser, pass: s.smtpPass } : undefined,
+      connectionTimeout: 15_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
+    });
+    transportKey = key;
+  }
+  return transport;
+}
+
+export const emailConfigured = () => !!getSettings().smtpHost;
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+interface Mail {
+  to: string;
+  /** Language of the recipient; also used for the footer. */
+  lang: Lang;
+  subject: string;
+  heading: string;
+  lines: string[];
+  /** Label/value rows shown in a small table. */
+  facts?: [string, string][];
+  note?: string;
+  button?: { label: string; path: string };
+}
+
+/**
+ * Email colours and fonts: the light theme of docs/design-tokens.json, written out because
+ * email clients don't support CSS variables. Web fonts rarely load in email, so each stack
+ * falls back to system fonts.
+ */
+const EMAIL = {
+  plate: '#F7F3EC',
+  surface: '#FFFDF9',
+  sunken: '#EFE9DF',
+  line: '#E2D9CB',
+  ink: '#1F1B16',
+  inkMuted: '#6B6157',
+  filament: '#C4441A',
+  onFilament: '#FFFFFF',
+  display: `'Bricolage Grotesque',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif`,
+  sans: `'Instrument Sans',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif`,
+  mono: `'JetBrains Mono','SF Mono',Menlo,Consolas,monospace`,
+};
+
+function render(m: Mail, s: Settings): { html: string; text: string } {
+  const c = EMAIL;
+  const base = s.publicUrl.replace(/\/+$/, '');
+  const url = m.button && base ? `${base}${m.button.path}` : null;
+  // The app icon needs an address the recipient can reach; PNG because many mail apps don't show SVG.
+  const icon = base ? `<img src="${esc(`${base}/brand/icon-192.png`)}" width="28" height="28" alt="" style="vertical-align:middle;border:0;border-radius:7px;margin-right:8px">` : '';
+  const facts = (m.facts ?? [])
+    .map(
+      ([k, v]) =>
+        `<tr><td style="padding:8px 0;border-top:1px solid ${c.line};color:${c.inkMuted}">${esc(k)}</td><td style="padding:8px 0 8px 12px;border-top:1px solid ${c.line};text-align:right;font-family:${c.mono};font-weight:600">${esc(v)}</td></tr>`,
+    )
+    .join('');
+  const html = `<!doctype html><html lang="${m.lang}"><body style="margin:0;background:${c.plate};font-family:${c.sans};font-size:15px;line-height:22px;color:${c.ink}">
+<div style="max-width:520px;margin:0 auto;padding:24px 16px">
+  <div style="margin-bottom:16px;font-family:${c.display};font-weight:800;font-size:19px;line-height:28px;color:${c.ink}">${icon}${esc(s.shopName)}</div>
+  <div style="background:${c.surface};border:1px solid ${c.line};border-radius:16px;padding:24px">
+    <h1 style="font-family:${c.display};font-size:26px;line-height:32px;font-weight:700;letter-spacing:-0.01em;margin:0 0 12px">${esc(m.heading)}</h1>
+    ${m.lines.map((l) => `<p style="margin:0 0 12px">${esc(l)}</p>`).join('')}
+    ${facts ? `<table style="width:100%;border-collapse:collapse;margin:8px 0 4px;font-size:14px">${facts}</table>` : ''}
+    ${m.note ? `<div style="background:${c.sunken};border-radius:10px;padding:12px;margin-top:12px;font-size:14px;line-height:20px;white-space:pre-wrap">${esc(m.note)}</div>` : ''}
+    ${url ? `<a href="${esc(url)}" style="display:inline-block;margin-top:16px;background:${c.filament};color:${c.onFilament};text-decoration:none;padding:10px 16px;border-radius:10px;font-size:14px;line-height:20px;font-weight:600">${esc(m.button!.label)}</a>` : ''}
+  </div>
+  <p style="font-size:13px;line-height:18px;color:${c.inkMuted};margin:16px 0 0">${esc(translate(m.lang, 'You can turn these emails off on your account page.'))}</p>
+</div></body></html>`;
+  const text = [
+    m.heading,
+    '',
+    ...m.lines,
+    ...(m.facts ?? []).map(([k, v]) => `${k}: ${v}`),
+    ...(m.note ? ['', m.note] : []),
+    ...(url ? ['', `${m.button!.label}: ${url}`] : []),
+  ].join('\n');
+  return { html, text };
+}
+
+export async function sendMail(m: Mail): Promise<void> {
+  const s = getSettings();
+  const t = transportFor(s);
+  if (!t) throw new Error('Email is not set up yet.');
+  const { html, text } = render(m, s);
+  const from = s.smtpFrom || (s.smtpUser.includes('@') ? `${s.shopName} <${s.smtpUser}>` : s.smtpUser);
+  try {
+    await t.sendMail({ from, to: m.to, subject: m.subject, text, html });
+    lastEmailError = null;
+  } catch (err) {
+    lastEmailError = `${new Date().toLocaleString()}: ${(err as Error).message}`;
+    throw err;
+  }
+}
+
+function fireAndForget(m: Mail) {
+  if (!emailConfigured()) return;
+  sendMail(m).catch((err) => console.warn(`[email] to ${m.to} failed: ${(err as Error).message}`));
+}
+
+// ---------- recipients ----------
+
+interface Recipient {
+  email: string;
+  name: string;
+  lang: Lang;
+}
+
+const toRecipient = (r: { email: string; name: string; language: string }): Recipient => ({
+  email: r.email,
+  name: r.name,
+  lang: isLang(r.language) ? r.language : 'en',
+});
+
+function requester(job: Job): Recipient | null {
+  const r = db.prepare('SELECT email, name, email_notify, language FROM users WHERE id = ?').get(job.userId) as
+    | { email: string; name: string; email_notify: number; language: string }
+    | undefined;
+  return r && r.email_notify === 1 ? toRecipient(r) : null;
+}
+
+function owners(exceptUserId?: number): Recipient[] {
+  if (!getSettings().notifyOwner) return [];
+  const rows = db
+    .prepare("SELECT email, name, language FROM users WHERE role = 'admin' AND email_notify = 1 AND id != ?")
+    .all(exceptUserId ?? -1) as { email: string; name: string; language: string }[];
+  return rows.map(toRecipient);
+}
+
+/** The language of a user (for emails sent outside a notification, e.g. the test email). */
+export function languageOf(userId: number): Lang {
+  const r = db.prepare('SELECT language FROM users WHERE id = ?').get(userId) as { language: string } | undefined;
+  return isLang(r?.language) ? r.language : 'en';
+}
+
+// ---------- formatting ----------
+
+/** Text helpers bound to one recipient's language. */
+function forLang(lang: Lang) {
+  const loc = localeOf(lang) ?? 'en-GB';
+  return {
+    tx: (text: string, vars?: Vars) => translate(lang, text, vars),
+    /** A stored English note (e.g. "Stopped on the printer at 30%."); free text stays as written. */
+    note: (text: string) => translateMessage(lang, text),
+    /** ₺184.50 / ₺184,50 */
+    money: (n: number) => new Intl.NumberFormat(loc, { style: 'currency', currency: CURRENCY, currencyDisplay: 'narrowSymbol' }).format(n),
+    hm: (seconds: number) => formatDuration(lang, seconds),
+    when: (iso: string | null | undefined) =>
+      iso ? new Date(iso).toLocaleString(loc, { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : translate(lang, 'soon'),
+  };
+}
+
+const first = (name: string) => name.trim().split(/\s+/)[0];
+const colours = (job: Job) => job.filaments.map((f) => `${f.colorName} ${f.material}`).join(', ');
+
+// ---------- events ----------
+
+export function notifyRequested(job: Job): void {
+  for (const o of owners(job.userId)) {
+    const { tx, money, hm } = forLang(o.lang);
+    fireAndForget({
+      to: o.email,
+      lang: o.lang,
+      subject: tx('New print request: {title} (from {name})', { title: job.title, name: job.userName }),
+      heading: tx('{name} sent a print request', { name: job.userName }),
+      lines: [tx('“{title}” is waiting in your queue.', { title: job.title })],
+      facts: [
+        [tx('Printer'), job.printerName ?? '—'],
+        [tx('Copies'), String(job.quantity)],
+        [tx('Time'), hm(job.estTimeS)],
+        [tx('Filament'), `${Math.round(job.estGrams)} g · ${colours(job)}`],
+        [tx('Price'), money(job.price)],
+      ],
+      note: job.notes || undefined,
+      button: { label: tx('Open the queue'), path: '/queue' },
+    });
+  }
+}
+
+export function notifyStarted(job: Job, readyAt: string | null): void {
+  const r = requester(job);
+  if (!r) return;
+  const { tx, when } = forLang(r.lang);
+  fireAndForget({
+    to: r.email,
+    lang: r.lang,
+    subject: tx('Your print has started: {title}', { title: job.title }),
+    heading: tx('Hi {name}, your print has started', { name: first(r.name) }),
+    lines: [tx('“{title}” is now printing on {printer}.', { title: job.title, printer: job.printerName ?? tx('the printer') })],
+    facts: [
+      [tx('Ready around'), when(readyAt)],
+      [tx('Colours'), colours(job)],
+    ],
+    button: { label: tx('Follow it live'), path: '/prints' },
+  });
+}
+
+export function notifyCompleted(job: Job): void {
+  const r = requester(job);
+  if (!r) return;
+  const { paymentInfo } = getSettings();
+  const { tx, note, money } = forLang(r.lang);
+  fireAndForget({
+    to: r.email,
+    lang: r.lang,
+    subject: tx('Your print is ready: {title}', { title: job.title }),
+    heading: tx('Your print is ready'),
+    lines: [tx('“{title}” has finished printing.', { title: job.title }), ...(job.statusNote ? [note(job.statusNote)] : [])],
+    facts: [[tx('Price'), money(job.price)]],
+    note: paymentInfo ? tx('How to pay: {info}', { info: paymentInfo }) : undefined,
+    button: { label: tx('See your prints'), path: '/prints' },
+  });
+}
+
+export function notifyFailed(job: Job, byPrinter: boolean): void {
+  const r = requester(job);
+  if (r) {
+    const { tx, note } = forLang(r.lang);
+    fireAndForget({
+      to: r.email,
+      lang: r.lang,
+      subject: tx("Your print didn't work out: {title}", { title: job.title }),
+      heading: tx('Your print failed'),
+      lines: [tx("Sorry, “{title}” didn't finish. The owner can put it back in the queue.", { title: job.title })],
+      note: job.statusNote ? note(job.statusNote) : undefined,
+      button: { label: tx('See your prints'), path: '/prints' },
+    });
+  }
+  if (byPrinter) {
+    for (const o of owners()) {
+      const { tx, note } = forLang(o.lang);
+      fireAndForget({
+        to: o.email,
+        lang: o.lang,
+        subject: tx('{printer} stopped: {title}', { printer: job.printerName ?? tx('Printer'), title: job.title }),
+        heading: tx("The printer stopped {name}'s print", { name: job.userName }),
+        lines: [tx('“{title}” was marked as failed automatically. Requeue it from History if you want to retry.', { title: job.title })],
+        note: job.statusNote ? note(job.statusNote) : undefined,
+        button: { label: tx('Open the queue'), path: '/queue' },
+      });
+    }
+  }
+}
+
+export function notifyRejected(job: Job): void {
+  const r = requester(job);
+  if (!r) return;
+  const { tx } = forLang(r.lang);
+  fireAndForget({
+    to: r.email,
+    lang: r.lang,
+    subject: tx('Print request declined: {title}', { title: job.title }),
+    heading: tx('Your print request was declined'),
+    lines: [tx("The owner couldn't take on “{title}”.", { title: job.title })],
+    note: job.statusNote ? tx('Reason: {reason}', { reason: job.statusNote }) : undefined,
+    button: { label: tx('See your prints'), path: '/prints' },
+  });
+}
+
+export function notifyLowStock(spool: { colorName: string; material: string; remaining: number }): void {
+  for (const o of owners()) {
+    const { tx } = forLang(o.lang);
+    const name = `${spool.colorName} ${spool.material}`;
+    fireAndForget({
+      to: o.email,
+      lang: o.lang,
+      subject: tx('Running low: {spool}', { spool: name }),
+      heading: tx('A spool is running low'),
+      lines: [tx('{spool} has about {grams} g left.', { spool: name, grams: Math.max(0, Math.round(spool.remaining)) })],
+      button: { label: tx('Open filament'), path: '/filament' },
+    });
+  }
+}
+
+/** The "Save & send me a test email" button in Settings. */
+export function testMail(to: string, lang: Lang): Mail {
+  const { tx } = forLang(lang);
+  return {
+    to,
+    lang,
+    subject: tx('Test email from your print desk'),
+    heading: tx('Email is working'),
+    lines: [tx('People will now get emails when their prints start and finish, and you will hear about new requests.')],
+    button: { label: tx('Open the app'), path: '/' },
+  };
+}

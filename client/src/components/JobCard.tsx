@@ -1,0 +1,105 @@
+import { useState, type ReactNode } from 'react';
+import { Badge, LayerProgress, Swatch } from './ui.tsx';
+import { IconCube, IconLink } from './icons.tsx';
+import { JOB_STATUS, clock, date, duration, grams, money, relative } from '../lib/format.ts';
+import { t, tm, tr } from '../lib/i18n.tsx';
+import type { Job } from '../../../shared/types.ts';
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return t('link');
+  }
+}
+
+export function JobCard({ job, showUser, actions, highlight }: { job: Job; showUser?: boolean; actions?: ReactNode; highlight?: boolean }) {
+  const [thumbFailed, setThumbFailed] = useState(false);
+  const st = JOB_STATUS[job.status];
+  const s = job.schedule;
+  const progress =
+    s && job.status === 'printing'
+      ? (s.progress ?? (Date.now() - Date.parse(s.startAt)) / Math.max(1, Date.parse(s.endAt) - Date.parse(s.startAt)))
+      : 0;
+
+  return (
+    <article className={`card job-card ${highlight ? 'highlight' : ''}`} id={`job-${job.id}`}>
+      <div className="job-thumb">
+        {job.hasThumbnail && !thumbFailed ? (
+          <img src={`/api/uploads/${job.uploadId}/thumbnail`} alt="" loading="lazy" onError={() => setThumbFailed(true)} />
+        ) : (
+          <IconCube size={32} />
+        )}
+      </div>
+      <div className="job-body">
+        <div className="job-head">
+          <h3>{job.title}</h3>
+          <Badge tone={st.tone}>{st.label}</Badge>
+        </div>
+
+        <div className="job-meta">
+          {showUser && <b className="nowrap">{job.userName}</b>}
+          <span>{job.printerName ?? t('No printer')}</span>
+          {job.quantity > 1 && <span className="fig">× {job.quantity}</span>}
+          <span className="fig" title={job.estimateSource === 'geometry' ? t('Estimated from the model shape') : t('Exact, from the slicer')}>
+            {job.estimateSource === 'geometry' ? '~' : ''}
+            {duration(job.estTimeS)}
+          </span>
+          <span className="fig">
+            {job.estimateSource === 'geometry' ? '~' : ''}
+            {grams(job.estGrams)}
+          </span>
+          <span className="fig price">{money(job.price)}</span>
+          {job.status === 'completed' && <Badge tone={job.paid ? 'done' : 'owes'}>{job.paid ? t('Paid') : t('Not paid yet')}</Badge>}
+        </div>
+
+        <div className="row" style={{ gap: 'var(--space-2)' }}>
+          {job.filaments.map((f) => (
+            <span key={f.slot} className="chip">
+              <Swatch hex={f.colorHex} size={14} />
+              {f.colorName} {f.material}
+            </span>
+          ))}
+        </div>
+
+        {job.status === 'printing' && s && (
+          <div className="stack" style={{ gap: 'var(--space-2)' }}>
+            <LayerProgress value={Math.min(0.99, Math.max(0, progress))} />
+            <span className="small muted figs">
+              {tr('Done around <b>{time}</b> ({rel})', { time: clock(s.endAt), rel: relative(s.endAt) })}
+            </span>
+          </div>
+        )}
+        {job.status === 'queued' && (
+          <span className="small muted figs">
+            {s ? (
+              tr('Starts around <b>{start}</b> · ready around <b>{end}</b>', { start: clock(s.startAt), end: clock(s.endAt) })
+            ) : (
+              t('Waiting for the printer to be available')
+            )}
+          </span>
+        )}
+        {(job.status === 'completed' || job.status === 'failed') && job.finishedAt && (
+          <span className="small muted">{t('Finished {date}', { date: date(job.finishedAt) })}</span>
+        )}
+        {job.status !== 'queued' && job.status !== 'printing' && job.status !== 'completed' && job.statusNote === '' && (
+          <span className="small muted">{date(job.finishedAt ?? job.createdAt)}</span>
+        )}
+
+        {job.statusNote && (
+          <div className="job-note">
+            <b>{job.status === 'rejected' ? t('Reason:') : t('Note:')} </b>
+            {tm(job.statusNote)}
+          </div>
+        )}
+        {job.notes && showUser && <div className="job-note">“{job.notes}”</div>}
+        {job.sourceUrl && (
+          <a href={job.sourceUrl} target="_blank" rel="noreferrer" className="small row" style={{ gap: 'var(--space-1)' }}>
+            <IconLink /> {t('View on {site}', { site: hostOf(job.sourceUrl) })}
+          </a>
+        )}
+        {actions && <div className="job-actions">{actions}</div>}
+      </div>
+    </article>
+  );
+}

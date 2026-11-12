@@ -1,0 +1,398 @@
+// Types shared by the server API and the React client.
+import type { Lang } from './i18n.ts';
+
+export type Role = 'admin' | 'user';
+
+export interface User {
+  id: number;
+  name: string;
+  email: string;
+  role: Role;
+  /** Receives emails about their prints (and, for owners, new requests). */
+  emailNotify: boolean;
+  /** App and email language; '' until the person's first visit sets it. */
+  language: Lang | '';
+  createdAt: string;
+}
+
+export interface UserSummary extends User {
+  jobs: number;
+  unpaid: number;
+}
+
+/** Settings every signed-in user can see. */
+export interface PublicSettings {
+  shopName: string;
+  /** Short message from the owner shown on the home page ("Away until Sunday"). */
+  announcement: string;
+  /** How to pay (bank details, cash, etc). Shown before confirming and on "My prints". */
+  paymentInfo: string;
+  startupMinutes: number;
+  changeoverMinutes: number;
+}
+
+/** Full settings, owner only. */
+export interface Settings extends PublicSettings {
+  electricityPrice: number;
+  baseFee: number;
+  markupPct: number;
+  minCharge: number;
+  roundTo: number;
+  wastePct: number;
+  inviteCode: string;
+  /** Address people use to reach the app, for links in emails (e.g. http://192.168.1.20:3000). */
+  publicUrl: string;
+  smtpHost: string;
+  smtpPort: number;
+  smtpSecure: boolean;
+  smtpUser: string;
+  smtpPass: string;
+  smtpFrom: string;
+  /** Email owners about new requests and printer problems. */
+  notifyOwner: boolean;
+  /** Start/finish app prints automatically from live printer status. */
+  autoTrack: boolean;
+  /** Slice uploads with Bambu Studio for exact numbers. */
+  slicerEnabled: boolean;
+  /** Path to the slicer executable; empty = auto-detect. */
+  slicerPath: string;
+}
+
+export interface SlicerStatus {
+  available: boolean;
+  path: string | null;
+  version: string | null;
+  error: string | null;
+}
+
+/** What the owner gets from GET /api/settings: secrets masked, plus status info. */
+export interface OwnerSettings extends Settings {
+  smtpPassSet: boolean;
+  emailError: string | null;
+  slicer: SlicerStatus;
+}
+
+export type LiveState = 'idle' | 'preparing' | 'printing' | 'paused' | 'finished' | 'failed' | 'unknown';
+
+export interface AmsTray {
+  /** Bambu tray index: AMS unit * 4 + slot, 254 = external spool. */
+  id: number;
+  label: string;
+  type: string | null;
+  color: string | null;
+  /** Percent left (Bambu RFID spools only). */
+  remain: number | null;
+  name: string | null;
+  active: boolean;
+  /** Inventory spool this tray was matched to by colour and material. */
+  filamentId: number | null;
+  /** That spool's colour name, e.g. "Latte Brown". */
+  spoolName: string | null;
+}
+
+export interface PrinterLive {
+  connected: boolean;
+  error: string | null;
+  updatedAt: string | null;
+  state: LiveState;
+  /** 0..1 */
+  progress: number | null;
+  remainingMin: number | null;
+  layer: number | null;
+  totalLayers: number | null;
+  jobName: string | null;
+  nozzleTemp: number | null;
+  bedTemp: number | null;
+  trays: AmsTray[];
+}
+
+export type PrinterStatus = 'idle' | 'printing' | 'paused' | 'maintenance' | 'offline';
+
+export interface Printer {
+  id: number;
+  name: string;
+  model: string;
+  status: PrinterStatus;
+  buildX: number;
+  buildY: number;
+  buildZ: number;
+  nozzle: number;
+  /** How many filaments can be loaded at once (AMS = 4, single spool = 1). */
+  maxColors: number;
+  /** Average effective throughput in mm³/s, used for geometry-based time estimates. */
+  flowRate: number;
+  powerWatts: number;
+  hourlyRate: number;
+  /** Owner's own (non-app) print or manual block. */
+  busyUntil: string | null;
+  notes: string;
+  active: boolean;
+  /** Build plate used for slicing, e.g. "Textured PEI Plate". */
+  bedType: string;
+  /** Bambu LAN connection details (owner only; null for others or when not set up). */
+  connection: { host: string; serial: string; hasAccessCode: boolean } | null;
+}
+
+export interface ScheduleEntry {
+  jobId: number;
+  title: string;
+  userId: number;
+  userName: string;
+  startAt: string;
+  endAt: string;
+}
+
+export interface PrinterAvailability {
+  /** false when the printer is in maintenance or offline. */
+  available: boolean;
+  freeNow: boolean;
+  /** When a newly submitted job could start (end of current print + queue). */
+  nextFreeAt: string | null;
+  current: (ScheduleEntry & { progress: number }) | null;
+  busyUntil: string | null;
+  /** A print the printer reports that isn't an app job (e.g. the owner's own). */
+  external: { title: string; progress: number | null; endAt: string } | null;
+  queue: ScheduleEntry[];
+  /** Live status from the printer, when connected. */
+  live: PrinterLive | null;
+}
+
+export interface PrinterWithAvailability extends Printer {
+  availability: PrinterAvailability;
+}
+
+export interface Filament {
+  id: number;
+  material: string;
+  brand: string;
+  colorName: string;
+  colorHex: string;
+  spoolWeight: number;
+  remaining: number;
+  /** Grams promised to queued/printing jobs. */
+  reserved: number;
+  /** remaining - reserved */
+  available: number;
+  costPerKg: number;
+  density: number;
+  diameter: number;
+  notes: string;
+  active: boolean;
+  /** e.g. "A1 · Slot 2" when this spool is loaded in a connected printer's AMS. */
+  loadedIn: string | null;
+}
+
+export interface PrintSettings {
+  layerHeight: number;
+  infill: number;
+  walls: number;
+  supports: boolean;
+}
+
+export type ModelFormat = 'stl' | 'obj' | '3mf' | 'gcode' | 'gcode.3mf';
+
+export interface MeshStats {
+  triangles: number;
+  /** mm³ */
+  volume: number;
+  /** mm² */
+  area: number;
+  /** Overall bounding box, mm. */
+  size: [number, number, number];
+  /** Largest single object's bounding box, mm (used for the build-volume check). */
+  maxPartSize: [number, number, number];
+  parts: number;
+}
+
+export interface SlicedFilament {
+  slot: number;
+  type?: string;
+  color?: string;
+  grams: number;
+  meters?: number;
+}
+
+export interface SlicedInfo {
+  timeS: number;
+  plates: number;
+  printerModel?: string;
+  layerHeight?: number;
+  filaments: SlicedFilament[];
+}
+
+export interface ProjectInfo {
+  printerModel?: string;
+  layerHeight?: number;
+  infill?: number;
+  walls?: number;
+  supports?: boolean;
+}
+
+export interface ModelSlot {
+  slot: number;
+  /** Fraction of the model's material in this slot (geometry estimate). */
+  share: number;
+  type?: string;
+  color?: string;
+  /** Exact grams when the file is sliced. */
+  grams?: number;
+}
+
+export interface ModelAnalysis {
+  format: ModelFormat;
+  mesh: MeshStats | null;
+  sliced: SlicedInfo | null;
+  project: ProjectInfo | null;
+  slots: ModelSlot[];
+  painted: boolean;
+  hasPreview: boolean;
+  warnings: string[];
+}
+
+export interface UploadInfo {
+  id: string;
+  filename: string;
+  size: number;
+  analysis: ModelAnalysis;
+  hasThumbnail: boolean;
+  /** The thumbnail came with the file (never replaced by a captured preview). */
+  thumbnailFromFile: boolean;
+  createdAt: string;
+  /** The uploader's unsent setup for this file; null once sent (or for other viewers). */
+  draft: PrintDraft | null;
+}
+
+/** A print being set up but not sent yet. Saved automatically while the person edits. */
+export interface PrintDraft {
+  title?: string;
+  notes?: string;
+  sourceUrl?: string;
+  printerId?: number | null;
+  settings?: PrintSettings;
+  quantity?: number;
+  filaments?: { slot: number; filamentId: number | null }[];
+}
+
+export interface DraftSummary {
+  uploadId: string;
+  filename: string;
+  /** Empty when the person hasn't named it yet. */
+  title: string;
+  hasThumbnail: boolean;
+  /** Colours of the spools picked so far. */
+  colors: string[];
+  updatedAt: string;
+  /** Deleted after this unless it's opened or edited again. */
+  expiresAt: string;
+}
+
+export interface QuoteRequest {
+  uploadId: string;
+  printerId: number;
+  settings: PrintSettings;
+  quantity: number;
+  filaments: { slot: number; filamentId: number | null }[];
+}
+
+export interface QuoteSlot {
+  slot: number;
+  filamentId: number | null;
+  grams: number;
+  meters: number;
+  cost: number;
+}
+
+export interface CostBreakdown {
+  material: number;
+  electricity: number;
+  machine: number;
+  markup: number;
+  fee: number;
+  minimumApplied: boolean;
+  total: number;
+}
+
+export interface QuoteIssue {
+  level: 'error' | 'warning' | 'info';
+  message: string;
+}
+
+/**
+ * Where a quote's numbers come from:
+ * - sliced:   the uploaded file was already sliced (exact)
+ * - slicer:   sliced on the server with Bambu Studio (exact)
+ * - geometry: estimated from the model's shape
+ */
+export type EstimateSource = 'sliced' | 'slicer' | 'geometry';
+
+export type SliceStatus = 'none' | 'queued' | 'running' | 'done' | 'failed';
+
+export interface Quote {
+  source: EstimateSource;
+  /** Server-side slicing progress for this exact configuration. */
+  slicing: { status: SliceStatus; message: string | null };
+  /** Total for all copies, including warm-up. */
+  timeS: number;
+  unitTimeS: number;
+  grams: number;
+  meters: number;
+  slots: QuoteSlot[];
+  cost: CostBreakdown;
+  startAt: string | null;
+  endAt: string | null;
+  issues: QuoteIssue[];
+  canSubmit: boolean;
+}
+
+export type JobStatus = 'queued' | 'printing' | 'completed' | 'failed' | 'cancelled' | 'rejected';
+
+export interface JobFilament {
+  slot: number;
+  filamentId: number | null;
+  material: string;
+  colorName: string;
+  colorHex: string;
+  grams: number;
+  usedGrams: number | null;
+}
+
+export interface Job {
+  id: number;
+  userId: number;
+  userName: string;
+  uploadId: string;
+  filename: string;
+  format: ModelFormat;
+  hasThumbnail: boolean;
+  printerId: number | null;
+  printerName: string | null;
+  title: string;
+  notes: string;
+  sourceUrl: string;
+  settings: PrintSettings;
+  quantity: number;
+  estTimeS: number;
+  estGrams: number;
+  estimateSource: EstimateSource;
+  /** A ready-to-print file sliced by the server for this job's printer and settings. */
+  hasSlicedFile: boolean;
+  cost: CostBreakdown;
+  price: number;
+  status: JobStatus;
+  statusNote: string;
+  paid: boolean;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  filaments: JobFilament[];
+  /** Planned (or, while printing, live) timing; progress is 0..1 while printing. */
+  schedule: { startAt: string; endAt: string; progress?: number } | null;
+}
+
+export interface MeResponse {
+  user: User | null;
+  needsSetup: boolean;
+  shopName: string;
+  /** Only when signed in. */
+  settings: PublicSettings | null;
+}
