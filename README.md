@@ -176,3 +176,7 @@ On Linux, use the Bambu Studio AppImage (extracted) and point `SLICER_PATH` at i
 ## Ideas for later
 
 See [IDEAS.md](IDEAS.md).
+
+## License
+
+MIT. See [LICENSE](LICENSE).

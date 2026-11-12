@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Tridi: a self-hosted print desk. Family and friends queue prints on your 3D printers and see filament stock, printer availability, time and cost.",
+  "license": "MIT",
   "engines": {
     "node": ">=24"
   },
