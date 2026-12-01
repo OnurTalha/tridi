@@ -110,9 +110,11 @@ export function MyPrintsPage() {
                 highlight={j.id === newId}
                 actions={
                   <>
-                    <a className="btn btn-sm" href={`/api/jobs/${j.id}/download`}>
-                      <IconDownload /> {t('File')}
-                    </a>
+                    {!j.makerworld && (
+                      <a className="btn btn-sm" href={`/api/jobs/${j.id}/download`}>
+                        <IconDownload /> {t('File')}
+                      </a>
+                    )}
                     {j.status === 'queued' && (
                       <button className="btn btn-sm btn-danger" onClick={() => cancel(j)} disabled={busy === j.id}>
                         {t('Cancel')}

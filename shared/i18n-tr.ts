@@ -250,17 +250,6 @@ export const TR: Record<string, string> = {
   'Print request sent.': 'Baskı isteği gönderildi.',
   'No printers available yet': 'Henüz kullanılabilir yazıcı yok',
   'The owner needs to add a printer before you can send prints.': 'Baskı gönderebilmen için yazıcı sahibinin önce bir yazıcı eklemesi gerekiyor.',
-  'Upload a model to see how long it takes, how much filament it uses and what it costs.':
-    'Ne kadar süreceğini, ne kadar filament harcayacağını ve ne kadar tutacağını görmek için bir model yükle.',
-  'Found it on MakerWorld?': "MakerWorld'de mi buldun?",
-  'Open the model on <b>makerworld.com</b> and pick a print profile for the <b>{model}</b> if there is one.':
-    'Modeli <b>makerworld.com</b> üzerinde aç; varsa <b>{model}</b> için bir baskı profili seç.',
-  'Open the model on <b>makerworld.com</b> and pick a print profile.': 'Modeli <b>makerworld.com</b> üzerinde aç ve bir baskı profili seç.',
-  'Click <b>Download 3MF</b> (or <b>Open in Bambu Studio</b> and slice it, then <b>Export plate sliced file</b> for exact numbers).':
-    '<b>Download 3MF</b> düğmesine tıkla (kesin rakamlar için <b>Open in Bambu Studio</b> ile açıp dilimle, sonra <b>Export plate sliced file</b> ile kaydet).',
-  'Drop the file into the box here.': 'Dosyayı buradaki kutuya bırak.',
-  'MakerWorld link (optional)': 'MakerWorld bağlantısı (isteğe bağlı)',
-  'So the owner can see the original page and print settings.': 'Yazıcı sahibi orijinal sayfayı ve baskı ayarlarını görebilsin diye.',
   'Designed it yourself? Export it as <b>.3mf</b> or <b>.stl</b> from your CAD app. Sliced files (<b>.gcode.3mf</b>, <b>.gcode</b>) give the most accurate time and price.':
     'Kendin mi tasarladın? CAD programından <b>.3mf</b> ya da <b>.stl</b> olarak dışa aktar. Dilimlenmiş dosyalar (<b>.gcode.3mf</b>, <b>.gcode</b>) en doğru süreyi ve fiyatı verir.',
   'Check the details, then send the request.': 'Ayrıntıları kontrol et, sonra isteği gönder.',
@@ -814,4 +803,74 @@ export const TR: Record<string, string> = {
   'Saved on this device only.': 'Yalnızca bu cihaza kaydedilir.',
   'Switch to light theme': 'Açık temaya geç',
   'Switch to dark theme': 'Koyu temaya geç',
+  // MakerWorld links
+  'Paste a MakerWorld link or upload a file. You\'ll see the time, filament and price before you send it.':
+    'Bir MakerWorld bağlantısı yapıştır ya da dosya yükle. Göndermeden önce süreyi, filamenti ve fiyatı görürsün.',
+  'Paste a MakerWorld link': 'MakerWorld bağlantısı yapıştır',
+  'Open the model on <b>makerworld.com</b> and copy its address, or tap <b>Share</b> and <b>Copy link</b> in the MakerWorld app.':
+    "Modeli <b>makerworld.com</b>'da açıp adresini kopyala ya da MakerWorld uygulamasında <b>Share</b> ve <b>Copy link</b>'e dokun.",
+  'MakerWorld link': 'MakerWorld bağlantısı',
+  'Paste a link to a model on makerworld.com.': "makerworld.com'daki bir modelin bağlantısını yapıştır.",
+  'Tridi can only read MakerWorld links. For other sites, download the file and upload it here.':
+    'Tridi yalnızca MakerWorld bağlantılarını okuyabilir. Diğer siteler için dosyayı indirip buraya yükle.',
+  'Or upload a file': 'Ya da dosya yükle',
+  'Use a different link': 'Başka bir bağlantı kullan',
+  'Reading the model from MakerWorld…': "Model MakerWorld'den okunuyor…",
+  'Setting up your print…': 'Baskın hazırlanıyor…',
+  'Choose what to print': 'Neyi basacağını seç',
+  '<b>{model}</b> by {designer}': '<b>{model}</b>, tasarlayan: {designer}',
+  'Open on MakerWorld': "MakerWorld'de aç",
+  '{model} on MakerWorld': "MakerWorld'de: {model}",
+  'Print profile': 'Baskı profili',
+  'Profile': 'Profil',
+  'Each profile might be set up differently: parts, colours and settings.': 'Her profil farklı hazırlanmış olabilir: parçalar, renkler ve ayarlar.',
+  'For your {printer}': '{printer} yazıcın için',
+  'Made for {printer}': '{printer} için hazırlanmış',
+  'Made for': 'Hazırlandığı yazıcı',
+  '{n} plates': '{n} plaka',
+  Plates: 'Plakalar',
+  "Each plate is printed separately. Untick the ones you don't need.": 'Her plaka ayrı basılır. İstemediklerinin işaretini kaldır.',
+  'Plate {n}: {name}': 'Plaka {n}: {name}',
+  'Plate {n}': 'Plaka {n}',
+  'Pick at least one plate.': 'En az bir plaka seç.',
+  'All {n}': 'Hepsi ({n})',
+  '{picked} of {n}': '{picked} ({n} plakadan)',
+  'All {n} plates': '{n} plakanın hepsi',
+  'Plates {picked} of {n}': 'Plaka {picked} ({n} plakadan)',
+  'Time and filament are <b>MakerWorld’s numbers</b> for each profile. The owner prints it from MakerWorld.':
+    "Süre ve filament, her profil için <b>MakerWorld'ün verdiği değerler</b>. Yazıcının sahibi modeli MakerWorld'den basar.",
+  'This model has to be bought on MakerWorld before it can be printed.': "Bu modelin basılabilmesi için önce MakerWorld'de satın alınması gerekiyor.",
+  Change: 'Değiştir',
+  'Use this': 'Bunu kullan',
+  'From MakerWorld': "MakerWorld'den",
+  'The profile uses': 'Profilin kullandığı',
+  '{mm} mm layers': '{mm} mm katman',
+  '{n} walls': '{n} duvar',
+  '{pct} infill': '{pct} doluluk',
+  "The MakerWorld profile's settings are used: {settings}.": 'MakerWorld profilinin ayarları kullanılır: {settings}.',
+  "The MakerWorld profile's settings are used.": 'MakerWorld profilinin ayarları kullanılır.',
+  "MakerWorld's numbers for this profile": "Bu profil için MakerWorld'ün değerleri",
+  'MakerWorld profile: {profile}': 'MakerWorld profili: {profile}',
+  'Print it from there with Open in Bambu Studio': 'Oradan Open in Bambu Studio ile bas',
+  // MakerWorld: server messages
+  'Includes the {n} plates you picked.': 'Seçtiğin {n} plakayı içerir.',
+  "Time and filament are MakerWorld's numbers for this profile, which was made for the {printer}. On {name} the time can differ a little.":
+    "Süre ve filament, MakerWorld'ün {printer} için hazırlanmış bu profile ait değerleri. {name} üzerinde süre biraz farklı olabilir.",
+  "Time and filament are MakerWorld's numbers for this profile.": "Süre ve filament, bu profil için MakerWorld'ün değerleri.",
+  'This profile was made for the {printer}, which has a bigger build area than {name}. The owner will check that it fits.':
+    'Bu profil, baskı alanı {name} yazıcısından büyük olan {printer} için hazırlanmış. Yazıcının sahibi sığıp sığmadığına bakacak.',
+  "That MakerWorld model wasn't found. Check the link, or upload the file instead.": 'Bu MakerWorld modeli bulunamadı. Bağlantıyı kontrol et ya da dosyayı yükle.',
+  'This MakerWorld model has no print profiles Tridi can read. Download the file from MakerWorld and upload it instead.':
+    "Bu MakerWorld modelinde Tridi'nin okuyabileceği bir baskı profili yok. Dosyayı MakerWorld'den indirip yükle.",
+  'Pick one of the print profiles.': 'Baskı profillerinden birini seç.',
+  "Couldn't reach MakerWorld. Try again in a minute, or download the file from MakerWorld and upload it.":
+    "MakerWorld'e ulaşılamadı. Bir dakika sonra tekrar dene ya da dosyayı MakerWorld'den indirip yükle.",
+  "MakerWorld didn't share this model's details right now. Try again in a minute, or download the file from MakerWorld and upload it.":
+    "MakerWorld şu an bu modelin bilgilerini vermedi. Bir dakika sonra tekrar dene ya da dosyayı MakerWorld'den indirip yükle.",
+  "This print is from MakerWorld, so there's no file here. Open it on MakerWorld.": "Bu baskı MakerWorld'den geldiği için burada dosyası yok. MakerWorld'de aç.",
+  'Paste a link to a model on makerworld.com, e.g. https://makerworld.com/en/models/123456.':
+    "makerworld.com'daki bir modelin bağlantısını yapıştır, örneğin https://makerworld.com/en/models/123456.",
+  'This print is from a file, not a MakerWorld link.': 'Bu baskı bir MakerWorld bağlantısından değil, dosyadan.',
+  'too large': 'çok büyük',
+  'timed out': 'zaman aşımı',
 };

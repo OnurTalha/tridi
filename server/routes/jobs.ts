@@ -104,6 +104,7 @@ jobsRouter.get('/:id', requireUser, (req, res) => {
 jobsRouter.get('/:id/download', requireUser, (req, res) => {
   const job = accessibleJob(idParam(req), res);
   const upload = accessibleUpload(job.uploadId, res);
+  if (upload.format === 'makerworld') throw notFound("This print is from MakerWorld, so there's no file here. Open it on MakerWorld.");
   const safeTitle = job.title.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) || 'print';
   if (req.query.kind === 'sliced') {
     const key = (db.prepare('SELECT slice_key FROM jobs WHERE id = ?').get(job.id) as { slice_key: string | null }).slice_key;
@@ -129,6 +130,8 @@ jobsRouter.post('/', requireUser, (req, res) => {
   const jobId = tx(() => {
     // Quote inside the transaction so two people can't both claim the last of a spool.
     const q = quoteFor(b, res);
+    // A print from MakerWorld links to the picked profile.
+    const link = q.info.analysis.makerworld?.url ?? sourceUrl;
     if (!q.quote.canSubmit) throw badRequest(q.quote.issues.find((i) => i.level === 'error')!.message);
     if (b.expectedTotal !== undefined && Math.abs(Number(b.expectedTotal) - q.quote.cost.total) > 0.005) {
       throw new HttpError(409, 'The price changed while you were looking. Please check the new total and confirm again.');
@@ -145,7 +148,7 @@ jobsRouter.post('/', requireUser, (req, res) => {
         q.printer.id,
         title,
         notes,
-        sourceUrl,
+        link,
         JSON.stringify(q.settings),
         q.quantity,
         q.quote.timeS,

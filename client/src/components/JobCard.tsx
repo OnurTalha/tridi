@@ -41,7 +41,16 @@ export function JobCard({ job, showUser, actions, highlight }: { job: Job; showU
           {showUser && <b className="nowrap">{job.userName}</b>}
           <span>{job.printerName ?? t('No printer')}</span>
           {job.quantity > 1 && <span className="fig">× {job.quantity}</span>}
-          <span className="fig" title={job.estimateSource === 'geometry' ? t('Estimated from the model shape') : t('Exact, from the slicer')}>
+          <span
+            className="fig"
+            title={
+              job.estimateSource === 'geometry'
+                ? t('Estimated from the model shape')
+                : job.estimateSource === 'makerworld'
+                  ? t("MakerWorld's numbers for this profile")
+                  : t('Exact, from the slicer')
+            }
+          >
             {job.estimateSource === 'geometry' ? '~' : ''}
             {duration(job.estTimeS)}
           </span>
@@ -93,10 +102,25 @@ export function JobCard({ job, showUser, actions, highlight }: { job: Job; showU
           </div>
         )}
         {job.notes && showUser && <div className="job-note">“{job.notes}”</div>}
-        {job.sourceUrl && (
-          <a href={job.sourceUrl} target="_blank" rel="noreferrer" className="small row" style={{ gap: 'var(--space-1)' }}>
-            <IconLink /> {t('View on {site}', { site: hostOf(job.sourceUrl) })}
-          </a>
+        {job.makerworld ? (
+          <div className="small mw-job">
+            <a href={job.makerworld.url} target="_blank" rel="noreferrer" className="row" style={{ gap: 'var(--space-1)' }}>
+              <IconLink /> {t('MakerWorld profile: {profile}', { profile: job.makerworld.profileTitle })}
+            </a>
+            {job.makerworld.plateCount > 1 && (
+              <span className="muted figs">
+                {job.makerworld.plates.length === job.makerworld.plateCount
+                  ? t('All {n} plates', { n: job.makerworld.plateCount })
+                  : t('Plates {picked} of {n}', { picked: job.makerworld.plates.join(', '), n: job.makerworld.plateCount })}
+              </span>
+            )}
+          </div>
+        ) : (
+          job.sourceUrl && (
+            <a href={job.sourceUrl} target="_blank" rel="noreferrer" className="small row" style={{ gap: 'var(--space-1)' }}>
+              <IconLink /> {t('View on {site}', { site: hostOf(job.sourceUrl) })}
+            </a>
+          )
         )}
         {actions && <div className="job-actions">{actions}</div>}
       </div>

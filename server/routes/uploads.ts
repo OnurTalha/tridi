@@ -7,9 +7,10 @@ import { pipeline } from 'node:stream/promises';
 import { db, nowIso } from '../db.ts';
 import { me, requireUser } from '../auth.ts';
 import { MAX_UPLOAD_BYTES } from '../config.ts';
-import { HttpError, badRequest, forbidden, notFound } from '../http.ts';
+import { HttpError, badRequest, bodyOf, forbidden, notFound, num, str } from '../http.ts';
 import { analyzeModel, detectFormat, extensionFor } from '../analysis/index.ts';
 import { uploadDir } from '../repo.ts';
+import { getMakerWorldModel, imageType, makerWorldAnalysis, parseMakerWorldLink, saveMakerWorldImage } from '../makerworld.ts';
 import { DRAFT_DAYS } from '../../shared/presets.ts';
 import type { DraftSummary, ModelAnalysis, ModelFormat, PrintDraft, PrintSettings, UploadInfo } from '../../shared/types.ts';
 
@@ -174,6 +175,53 @@ uploadsRouter.post('/', requireUser, async (req, res) => {
   res.status(201).json(toUploadInfo(db.prepare('SELECT * FROM uploads WHERE id = ?').get(id) as unknown as UploadRow, user.id));
 });
 
+// ---------- from a MakerWorld link ----------
+
+const platesOf = (v: unknown): number[] => (Array.isArray(v) ? v.map(Number).filter((n) => Number.isInteger(n) && n > 0) : []);
+
+/** A picked MakerWorld profile becomes a draft like an uploaded file, without the file. */
+uploadsRouter.post('/makerworld', requireUser, async (req, res) => {
+  const user = me(res);
+  const b = bodyOf(req);
+  const link = parseMakerWorldLink(str(b.link, 'Link', { max: 2000 }));
+  if (!link) throw badRequest('Paste a link to a model on makerworld.com, e.g. https://makerworld.com/en/models/123456.');
+  const model = await getMakerWorldModel(link.designId);
+  const { analysis, image } = makerWorldAnalysis(model, num(b.profileId, 'Profile', { int: true }), platesOf(b.plates));
+
+  const id = crypto.randomUUID();
+  fs.mkdirSync(uploadDir(id), { recursive: true });
+  if (image) await saveMakerWorldImage(image, thumbPath(id));
+  db.prepare('INSERT INTO uploads (id, user_id, filename, size, format, analysis, draft, draft_updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+    id,
+    user.id,
+    model.title,
+    0,
+    'makerworld',
+    JSON.stringify(analysis),
+    JSON.stringify({ title: model.title } satisfies PrintDraft),
+    nowIso(),
+  );
+  console.log(`[makerworld] ${model.id} profile ${analysis.makerworld!.profileId}, plates ${analysis.makerworld!.plates.join(',')}`);
+  res.status(201).json(toUploadInfo(db.prepare('SELECT * FROM uploads WHERE id = ?').get(id) as unknown as UploadRow, user.id));
+});
+
+/** Another profile or other plates of the same MakerWorld model, for a draft. */
+uploadsRouter.put('/:id/makerworld', requireUser, async (req, res) => {
+  const row = ownUpload(String(req.params.id), res);
+  if (row.format !== 'makerworld') throw badRequest('This print is from a file, not a MakerWorld link.');
+  if (isSent(row.id)) throw new HttpError(409, 'This print was already sent.');
+  const b = bodyOf(req);
+  const current = (JSON.parse(row.analysis) as ModelAnalysis).makerworld!;
+  const model = await getMakerWorldModel(current.designId);
+  const { analysis, image } = makerWorldAnalysis(model, num(b.profileId, 'Profile', { int: true }), platesOf(b.plates));
+  if (analysis.makerworld!.profileId !== current.profileId) {
+    fs.rmSync(thumbPath(row.id), { force: true });
+    if (image) await saveMakerWorldImage(image, thumbPath(row.id));
+  }
+  db.prepare('UPDATE uploads SET analysis = ?, draft_updated_at = ? WHERE id = ?').run(JSON.stringify(analysis), nowIso(), row.id);
+  res.json(toUploadInfo(db.prepare('SELECT * FROM uploads WHERE id = ?').get(row.id) as unknown as UploadRow, me(res).id));
+});
+
 // ---------- drafts ----------
 
 /** The current user's unsent prints, most recently edited first. */
@@ -237,12 +285,18 @@ uploadsRouter.get('/:id/thumbnail', requireUser, (req, res) => {
   const row = accessibleUpload(String(req.params.id), res);
   const file = path.join(uploadDir(row.id), 'thumbnail.png');
   if (!fs.existsSync(file)) throw notFound('No thumbnail.');
+  // A MakerWorld picture may be a JPEG or WebP; captured previews and file thumbnails are PNGs.
+  const head = Buffer.alloc(16);
+  const fd = fs.openSync(file, 'r');
+  fs.readSync(fd, head, 0, 16, 0);
+  fs.closeSync(fd);
   res.setHeader('Cache-Control', 'private, max-age=3600');
-  res.type('image/png').sendFile(file);
+  res.type(imageType(head) ?? 'image/png').sendFile(file);
 });
 
 uploadsRouter.get('/:id/download', requireUser, (req, res) => {
   const row = accessibleUpload(String(req.params.id), res);
+  if (row.format === 'makerworld') throw notFound("This print is from MakerWorld, so there's no file here. Open it on MakerWorld.");
   res.download(originalPath(row), row.filename);
 });
 

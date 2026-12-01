@@ -96,10 +96,3 @@ export function titleFromFilename(filename: string): string {
   return base ? base.charAt(0).toLocaleUpperCase(locale()) + base.slice(1) : t('My print');
 }
 
-/** "https://makerworld.com/en/models/123456-cute-dragon#profileId-1" -> "Cute dragon" */
-export function titleFromUrl(url: string): string | null {
-  const m = url.match(/\/models\/\d+-([a-z0-9-]+)/i);
-  if (!m) return null;
-  const text = m[1].replace(/-/g, ' ').trim();
-  return text ? text.charAt(0).toUpperCase() + text.slice(1) : null;
-}

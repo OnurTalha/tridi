@@ -6,16 +6,19 @@ import { useApi } from '../lib/useApi.ts';
 import { useToast } from '../lib/toast.tsx';
 import { autoPickFilaments } from '../lib/color.ts';
 import { pct, t, tm, tr } from '../lib/i18n.tsx';
-import { clock, decimal, duration, fileSize, grams, mm, money, relative, titleFromFilename, titleFromUrl } from '../lib/format.ts';
+import { clock, decimal, duration, fileSize, grams, mm, money, relative, titleFromFilename } from '../lib/format.ts';
 import { ModelViewer } from '../components/ModelViewer.tsx';
 import { availabilityText } from '../components/PrinterCard.tsx';
 import { DraftList, announceDraftsChanged, useDrafts } from '../components/DraftList.tsx';
-import { Badge, Empty, ErrorNote, Field, Issues, Loading, Meter, Segmented, Stepper, Swatch, Switch } from '../components/ui.tsx';
-import { IconCube, IconUpload } from '../components/icons.tsx';
+import { Badge, Empty, ErrorNote, Field, Issues, Loading, Meter, Modal, Segmented, Stepper, Swatch, Switch } from '../components/ui.tsx';
+import { IconCube, IconLink, IconUpload } from '../components/icons.tsx';
+import { MakerWorldPicker, findMakerWorldLink, initialChoice, nothingToChoose, type MakerWorldChoice } from '../components/MakerWorldPicker.tsx';
 import { DEFAULT_PRINT_SETTINGS, DRAFT_DAYS, INFILL_OPTIONS, LAYER_HEIGHTS } from '../../../shared/presets.ts';
 import type {
   Filament,
   Job,
+  MakerWorldModel,
+  MakerWorldPick,
   PrintDraft,
   PrinterWithAvailability,
   PrintSettings,
@@ -51,6 +54,8 @@ export function NewPrintPage() {
   // The draft being edited lives in the URL, so refresh, back/forward and links all return to it.
   const [params, setParams] = useSearchParams();
   const draftId = params.get('draft');
+  // A pasted MakerWorld link, while its profile is being picked.
+  const linkParam = params.get('link');
 
   const [upload, setUpload] = useState<UploadInfo | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
@@ -72,6 +77,7 @@ export function NewPrintPage() {
   const [submitting, setSubmitting] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const captureRef = useRef<(() => string | null) | null>(null);
+  const [changingProfile, setChangingProfile] = useState(false);
 
   // Draft autosave
   const [saveState, setSaveState] = useState<SaveState>('idle');
@@ -85,6 +91,7 @@ export function NewPrintPage() {
   const thumbHexRef = useRef(new Map<string, string>());
 
   const analysis = upload?.analysis;
+  const mw = analysis?.makerworld ?? null;
   const sliced = !!analysis?.sliced && analysis.sliced.timeS > 0;
   const printer = printers.data?.find((p) => p.id === printerId) ?? null;
   // Spools already loaded in a printer come first: they print without a filament swap.
@@ -102,14 +109,14 @@ export function NewPrintPage() {
     setUpload(info);
     setQuote(null);
     setQuoteError(null);
-    const fallbackTitle = titleFromFilename(info.filename);
+    const fallbackTitle = info.analysis.makerworld?.designTitle ?? titleFromFilename(info.filename);
     if (resume) {
       setTitle(d.title?.trim() ? d.title : fallbackTitle);
       setNotes(d.notes ?? '');
       setSourceUrl(d.sourceUrl ?? '');
       setQuantity(d.quantity ?? 1);
     } else {
-      setTitle((cur) => cur || fallbackTitle); // keep a name taken from a MakerWorld link
+      setTitle(fallbackTitle);
     }
     setPs(
       d.settings ?? {
@@ -137,6 +144,24 @@ export function NewPrintPage() {
     const list = printers.data ?? [];
     const keep = d.printerId != null && list.some((p) => p.id === d.printerId) ? d.printerId : null;
     setPrinterId(keep ?? (list.length ? bestPrinter(list, info.analysis.slots.length).id : null));
+  }
+
+  /** Another profile or other plates: spools picked for colours that are still used stay picked. */
+  function applyMakerWorldChange(info: UploadInfo) {
+    const before = analysis?.slots ?? [];
+    const auto = autoPickFilaments(info.analysis.slots, spools);
+    setUpload(info);
+    setQuote(null);
+    setQuoteError(null);
+    setPicks(
+      Object.fromEntries(
+        info.analysis.slots.map((s) => {
+          const same = before.find((o) => o.color === s.color && o.type === s.type);
+          return [s.slot, (same ? picks[same.slot] : null) ?? auto[s.slot] ?? null];
+        }),
+      ),
+    );
+    setChangingProfile(false);
   }
 
   function clearForm() {
@@ -391,14 +416,29 @@ export function NewPrintPage() {
   // Opening a draft from the URL.
   if (draftId && draftId !== loadedId) return <Loading />;
 
-  // ---------- Step 1: upload ----------
+  // ---------- Step 1b: pick a profile from a MakerWorld link ----------
+  if (!upload && linkParam) {
+    return (
+      <MakerWorldStep
+        link={linkParam}
+        printers={printers.data}
+        onBack={() => navigate('/new')}
+        onCreated={(info) => {
+          applyUpload(info, false);
+          setParams({ draft: info.id }, { replace: true }); // Back from the details returns to the start
+        }}
+      />
+    );
+  }
+
+  // ---------- Step 1: a MakerWorld link or a file ----------
   if (!upload) {
     return (
       <>
         <div className="page-header">
           <div>
             <h1>{t('New print')}</h1>
-            <p>{t('Upload a model to see how long it takes, how much filament it uses and what it costs.')}</p>
+            <p>{t("Paste a MakerWorld link or upload a file. You'll see the time, filament and price before you send it.")}</p>
           </div>
         </div>
         {!!drafts.data?.length && (
@@ -411,39 +451,17 @@ export function NewPrintPage() {
           </section>
         )}
         <div className="grid grid-2" style={{ alignItems: 'start' }}>
-          <UploadBox onFile={handleFile} progress={progress} error={uploadError} onCancel={() => abortRef.current?.()} />
+          <LinkCard onLink={(link) => setParams({ link })} />
           <div className="card stack">
-            <h2>{t('Found it on MakerWorld?')}</h2>
-            <ol className="steps">
-              <li>
-                {printers.data[0]?.model
-                  ? tr('Open the model on <b>makerworld.com</b> and pick a print profile for the <b>{model}</b> if there is one.', { model: printers.data[0].model })
-                  : tr('Open the model on <b>makerworld.com</b> and pick a print profile.')}
-              </li>
-              <li>
+            <div>
+              <h2>{t('Or upload a file')}</h2>
+              <p className="card-sub" style={{ marginBottom: 0 }}>
                 {tr(
-                  'Click <b>Download 3MF</b> (or <b>Open in Bambu Studio</b> and slice it, then <b>Export plate sliced file</b> for exact numbers).',
+                  'Designed it yourself? Export it as <b>.3mf</b> or <b>.stl</b> from your CAD app. Sliced files (<b>.gcode.3mf</b>, <b>.gcode</b>) give the most accurate time and price.',
                 )}
-              </li>
-              <li>{t('Drop the file into the box here.')}</li>
-            </ol>
-            <Field label={t('MakerWorld link (optional)')} hint={t('So the owner can see the original page and print settings.')}>
-              <input
-                type="url"
-                placeholder="https://makerworld.com/en/models/…"
-                value={sourceUrl}
-                onChange={(e) => {
-                  setSourceUrl(e.target.value);
-                  const fromUrl = titleFromUrl(e.target.value);
-                  if (fromUrl) setTitle(fromUrl);
-                }}
-              />
-            </Field>
-            <p className="small muted">
-              {tr(
-                'Designed it yourself? Export it as <b>.3mf</b> or <b>.stl</b> from your CAD app. Sliced files (<b>.gcode.3mf</b>, <b>.gcode</b>) give the most accurate time and price.',
-              )}
-            </p>
+              </p>
+            </div>
+            <UploadBox onFile={handleFile} progress={progress} error={uploadError} onCancel={() => abortRef.current?.()} />
           </div>
         </div>
       </>
@@ -475,13 +493,17 @@ export function NewPrintPage() {
             {t('Delete draft')}
           </button>
           <button className="btn" onClick={reset}>
-            {t('Use a different file')}
+            {mw ? t('Use a different link') : t('Use a different file')}
           </button>
         </div>
       </div>
 
       <div className="new-layout">
         <div className="left">
+          {mw ? (
+            <MakerWorldPanel upload={upload} pick={mw} colours={analysis!.slots.length} onChange={() => setChangingProfile(true)} />
+          ) : (
+            <>
           {analysis!.hasPreview ? (
             <ModelViewer
               url={`/api/uploads/${upload.id}/preview`}
@@ -539,6 +561,8 @@ export function NewPrintPage() {
             </div>
             {analysis!.warnings.length > 0 && <Issues issues={analysis!.warnings.map((message) => ({ level: 'warning' as const, message }))} />}
           </div>
+            </>
+          )}
         </div>
 
         <div className="stack-lg">
@@ -547,9 +571,11 @@ export function NewPrintPage() {
             <Field label={t('Name')}>
               <input type="text" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
             </Field>
-            <Field label={t('Link (optional)')} hint={t('MakerWorld, Printables or wherever it came from.')}>
-              <input type="url" placeholder="https://makerworld.com/en/models/…" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} />
-            </Field>
+            {!mw && (
+              <Field label={t('Link (optional)')} hint={t('MakerWorld, Printables or wherever it came from.')}>
+                <input type="url" placeholder="https://makerworld.com/en/models/…" value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} />
+              </Field>
+            )}
           </section>
 
           <section className="card">
@@ -587,7 +613,7 @@ export function NewPrintPage() {
                   <div className="slot" key={slot.slot}>
                     {(multi || slot.color || slot.type) && (
                       <div className="slot-head">
-                        <b>{multi ? t('Colour {n}', { n: slot.slot }) : t('Your file uses')}</b>
+                        <b>{multi ? t('Colour {n}', { n: slot.slot }) : mw ? t('The profile uses') : t('Your file uses')}</b>
                         {slot.color && <Swatch hex={slot.color} size={16} />}
                         {slot.type && <span className="small muted">{slot.type}</span>}
                         {need > 0 && <span className="small muted">· {t('needs about {grams}', { grams: grams(need) })}</span>}
@@ -624,7 +650,7 @@ export function NewPrintPage() {
             <div>
               <h2>{t('Print settings')}</h2>
               <p className="card-sub" style={{ marginBottom: 0 }}>
-                {sliced ? t('Your file is already sliced, so its own settings are used.') : t('Defaults work well for most things.')}
+                {mw ? profileSettingsText(mw) : sliced ? t('Your file is already sliced, so its own settings are used.') : t('Defaults work well for most things.')}
               </p>
             </div>
             {!sliced && (
@@ -677,7 +703,332 @@ export function NewPrintPage() {
           />
         </div>
       </div>
+      {changingProfile && mw && (
+        <ChangeProfile uploadId={upload.id} pick={mw} printers={printers.data!} onClose={() => setChangingProfile(false)} onSaved={applyMakerWorldChange} />
+      )}
     </>
+  );
+}
+
+/** "The MakerWorld profile's settings are used: 0.12 mm layers · 3 walls · 15% infill." */
+function profileSettingsText(mw: MakerWorldPick): string {
+  const s = mw.settings;
+  const parts = [
+    s.layerHeight ? t('{mm} mm layers', { mm: decimal(s.layerHeight, 2) }) : null,
+    s.walls ? t('{n} walls', { n: s.walls }) : null,
+    s.infill !== null ? t('{pct} infill', { pct: pct(s.infill) }) : null,
+  ].filter(Boolean);
+  return parts.length ? t("The MakerWorld profile's settings are used: {settings}.", { settings: parts.join(' · ') }) : t("The MakerWorld profile's settings are used.");
+}
+
+/** Step 1: paste a MakerWorld link. Pasting one goes straight on. */
+function LinkCard({ onLink }: { onLink: (link: string) => void }) {
+  const [value, setValue] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const go = (text: string) => {
+    const link = findMakerWorldLink(text);
+    if (link) onLink(link);
+    else if (!text.trim()) setError(t('Paste a link to a model on makerworld.com.'));
+    else if (/https?:\/\//i.test(text)) setError(t('Tridi can only read MakerWorld links. For other sites, download the file and upload it here.'));
+    else setError(t('Paste a link to a model on makerworld.com.'));
+  };
+  return (
+    <form
+      className="card stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        go(value);
+      }}
+    >
+      <div>
+        <h2>{t('Paste a MakerWorld link')}</h2>
+        <p className="card-sub" style={{ marginBottom: 0 }}>
+          {tr('Open the model on <b>makerworld.com</b> and copy its address, or tap <b>Share</b> and <b>Copy link</b> in the MakerWorld app.')}
+        </p>
+      </div>
+      <Field label={t('MakerWorld link')} hint={error ?? undefined} className={error ? 'has-error' : ''}>
+        <input
+          type="text"
+          inputMode="url"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="https://makerworld.com/en/models/…"
+          value={value}
+          onChange={(e) => {
+            setValue(e.target.value);
+            setError(null);
+          }}
+          onPaste={(e) => {
+            const text = e.clipboardData.getData('text');
+            const link = findMakerWorldLink(text);
+            if (link) {
+              e.preventDefault();
+              setValue(link);
+              onLink(link);
+            }
+          }}
+        />
+      </Field>
+      <div>
+        <button className="btn btn-primary">{t('Continue')}</button>
+      </div>
+    </form>
+  );
+}
+
+/** Loads a MakerWorld model's profiles; null while loading. */
+function useMakerWorldModel(link: string) {
+  const [model, setModel] = useState<MakerWorldModel | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    setModel(null);
+    setError(null);
+    api<MakerWorldModel>(`/makerworld?link=${encodeURIComponent(link)}`)
+      .then((m) => !cancelled && setModel(m))
+      .catch((err) => !cancelled && setError(errorMessage(err)));
+    return () => {
+      cancelled = true;
+    };
+  }, [link]);
+  return { model, error };
+}
+
+/** Step 1b: which profile and plates to print. Skipped when the model has only one of each. */
+function MakerWorldStep({
+  link,
+  printers,
+  onBack,
+  onCreated,
+}: {
+  link: string;
+  printers: PrinterWithAvailability[];
+  onBack: () => void;
+  onCreated: (info: UploadInfo) => void;
+}) {
+  const { model, error: loadError } = useMakerWorldModel(link);
+  const [choice, setChoice] = useState<MakerWorldChoice | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const autoRef = useRef(false);
+
+  async function create(c: MakerWorldChoice) {
+    setBusy(true);
+    setError(null);
+    try {
+      onCreated(await api<UploadInfo>('/uploads/makerworld', { body: { link, ...c } }));
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!model) return;
+    const c = initialChoice(model, printers);
+    setChoice(c);
+    if (nothingToChoose(model) && !autoRef.current) {
+      autoRef.current = true;
+      void create(c);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [model]);
+
+  const back = (
+    <button className="btn" onClick={onBack}>
+      {t('Use a different link')}
+    </button>
+  );
+
+  if (loadError || (error && (!model || nothingToChoose(model)))) {
+    return (
+      <>
+        <div className="page-header">
+          <div>
+            <h1>{t('New print')}</h1>
+          </div>
+          {back}
+        </div>
+        <div className="card stack" style={{ maxWidth: 640 }}>
+          <ErrorNote>{loadError ?? error}</ErrorNote>
+          <p className="small muted fig-sm" style={{ overflowWrap: 'anywhere' }}>
+            {link}
+          </p>
+        </div>
+      </>
+    );
+  }
+
+  if (!model || !choice || nothingToChoose(model)) {
+    return (
+      <>
+        <div className="page-header">
+          <div>
+            <h1>{t('New print')}</h1>
+            <p>{model ? t('Setting up your print…') : t('Reading the model from MakerWorld…')}</p>
+          </div>
+          {back}
+        </div>
+        <Loading />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div className="page-header">
+        <div>
+          <h1>{t('Choose what to print')}</h1>
+          <p>{model.designer ? tr('<b>{model}</b> by {designer}', { model: model.title, designer: model.designer }) : <b>{model.title}</b>}</p>
+        </div>
+        {back}
+      </div>
+      <div className="card stack-lg mw-step">
+        <div className="mw-model">
+          {model.imageUrl && <img src={model.imageUrl} alt="" referrerPolicy="no-referrer" />}
+          <a href={model.url} target="_blank" rel="noreferrer" className="small row" style={{ gap: 'var(--space-1)' }}>
+            <IconLink /> {t('Open on MakerWorld')}
+          </a>
+        </div>
+        <MakerWorldPicker model={model} printers={printers} value={choice} onChange={setChoice} />
+        {error && <ErrorNote>{error}</ErrorNote>}
+        <div>
+          <button className="btn btn-primary btn-lg" onClick={() => void create(choice)} disabled={busy || choice.plates.length === 0}>
+            {busy ? <span className="spinner" /> : t('Continue')}
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Step 2, left column, for a print from MakerWorld: its picture, the picked profile and plates. */
+function MakerWorldPanel({ upload, pick, colours, onChange }: { upload: UploadInfo; pick: MakerWorldPick; colours: number; onChange: () => void }) {
+  const [broken, setBroken] = useState(false);
+  return (
+    <>
+      <div className="viewer-thumb">
+        {upload.hasThumbnail && !broken ? (
+          <img src={`/api/uploads/${upload.id}/thumbnail?v=${pick.profileId}`} alt={pick.profileTitle} onError={() => setBroken(true)} />
+        ) : (
+          <IconCube size={40} />
+        )}
+      </div>
+      <div className="card card-tight stack">
+        <div className="row-between" style={{ alignItems: 'flex-start', flexWrap: 'nowrap' }}>
+          <div className="stack" style={{ gap: 'var(--space-1)', minWidth: 0 }}>
+            <b style={{ overflowWrap: 'anywhere' }}>{pick.profileTitle}</b>
+            <a href={pick.url} target="_blank" rel="noreferrer" className="small row" style={{ gap: 'var(--space-1)' }}>
+              <IconLink /> {t('{model} on MakerWorld', { model: pick.designTitle })}
+            </a>
+          </div>
+          {pick.choices && (
+            <button className="btn btn-sm" onClick={onChange}>
+              {t('Change')}
+            </button>
+          )}
+        </div>
+        {pick.plateCount > 1 && pick.plateImages.length > 0 && (
+          <div className="mw-plate-strip">
+            {pick.plateImages.map((u, i) => (
+              <figure key={u}>
+                <img src={u} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                <figcaption className="fig-sm muted">{t('Plate {n}', { n: pick.plates[i] })}</figcaption>
+              </figure>
+            ))}
+          </div>
+        )}
+        <div className="facts">
+          {pick.plateCount > 1 && (
+            <div className="fact">
+              <div className="label">{t('Plates')}</div>
+              <div className="value fig">
+                {pick.plates.length === pick.plateCount ? t('All {n}', { n: pick.plateCount }) : t('{picked} of {n}', { picked: pick.plates.join(', '), n: pick.plateCount })}
+              </div>
+            </div>
+          )}
+          <div className="fact">
+            <div className="label">{t('Colours')}</div>
+            <div className="value fig">{colours}</div>
+          </div>
+          {pick.printer && (
+            <div className="fact">
+              <div className="label">{t('Made for')}</div>
+              <div className="value">{pick.printer}</div>
+            </div>
+          )}
+          <div className="fact">
+            <div className="label">{t('Estimate')}</div>
+            <div className="value">{t('From MakerWorld')}</div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Picking another profile or other plates for a MakerWorld draft. */
+function ChangeProfile({
+  uploadId,
+  pick,
+  printers,
+  onClose,
+  onSaved,
+}: {
+  uploadId: string;
+  pick: MakerWorldPick;
+  printers: PrinterWithAvailability[];
+  onClose: () => void;
+  onSaved: (info: UploadInfo) => void;
+}) {
+  const { model, error: loadError } = useMakerWorldModel(pick.url);
+  const [choice, setChoice] = useState<MakerWorldChoice | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (model) setChoice(initialChoice(model, printers, { profileId: pick.profileId, plates: pick.plates }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [model]);
+
+  async function save() {
+    if (!choice) return;
+    setBusy(true);
+    setError(null);
+    try {
+      onSaved(await api<UploadInfo>(`/uploads/${uploadId}/makerworld`, { method: 'PUT', body: choice }));
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal
+      wide
+      title={t('Choose what to print')}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn" onClick={onClose}>
+            {t('Cancel')}
+          </button>
+          <button className="btn btn-primary" onClick={save} disabled={busy || !choice || choice.plates.length === 0}>
+            {busy ? <span className="spinner" /> : t('Use this')}
+          </button>
+        </>
+      }
+    >
+      {loadError ? (
+        <ErrorNote>{loadError}</ErrorNote>
+      ) : !model || !choice ? (
+        <Loading />
+      ) : (
+        <div className="stack-lg">
+          <MakerWorldPicker model={model} printers={printers} value={choice} onChange={setChoice} />
+          {error && <ErrorNote>{error}</ErrorNote>}
+        </div>
+      )}
+    </Modal>
   );
 }
 
@@ -785,7 +1136,9 @@ function QuoteSummary(props: {
   const multi = q.slots.length > 1;
   const slicing = q.slicing.status === 'queued' || q.slicing.status === 'running';
   const badge =
-    q.source === 'sliced'
+    q.source === 'makerworld'
+      ? { tone: 'neutral' as const, text: t('From MakerWorld') }
+      : q.source === 'sliced'
       ? { tone: 'done' as const, text: t('Exact (from your file)') }
       : q.source === 'slicer'
         ? { tone: 'done' as const, text: t('Exact (sliced by Bambu Studio)') }

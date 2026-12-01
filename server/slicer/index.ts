@@ -217,7 +217,7 @@ export interface SliceLookup {
 export function sliceFor(input: SliceInput): SliceLookup {
   const none = (message: string | null = null): SliceLookup => ({ status: 'none', message, result: null, key: null });
   if (!getSettings().slicerEnabled) return none();
-  if (input.format === 'gcode' || input.format === 'gcode.3mf') return none();
+  if (input.format === 'gcode' || input.format === 'gcode.3mf' || input.format === 'makerworld') return none();
   const lib = library();
   if (!lib) return none();
   const machine = lib.machineFor(input.printer.model, input.printer.nozzle);

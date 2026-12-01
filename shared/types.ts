@@ -235,7 +235,8 @@ export interface PrintSettings {
   supports: boolean;
 }
 
-export type ModelFormat = 'stl' | 'obj' | '3mf' | 'gcode' | 'gcode.3mf';
+/** 'makerworld': a print profile picked from a MakerWorld link; there's no file. */
+export type ModelFormat = 'stl' | 'obj' | '3mf' | 'gcode' | 'gcode.3mf' | 'makerworld';
 
 export interface MeshStats {
   triangles: number;
@@ -293,6 +294,79 @@ export interface ModelAnalysis {
   painted: boolean;
   hasPreview: boolean;
   warnings: string[];
+  /** Set when the print comes from a MakerWorld link. */
+  makerworld?: MakerWorldPick;
+}
+
+// ---------- MakerWorld ----------
+
+export interface MakerWorldFilament {
+  /** The filament's number in the profile's project (1-based). */
+  id: number;
+  type: string;
+  color: string;
+  grams: number;
+  meters: number;
+}
+
+export interface MakerWorldPlate {
+  /** 1-based, as in Bambu Studio. */
+  index: number;
+  name: string;
+  imageUrl: string | null;
+  timeS: number;
+  grams: number;
+  filaments: MakerWorldFilament[];
+}
+
+export interface MakerWorldProfile {
+  /** MakerWorld's id for the profile (the #profileId-… in its links). */
+  id: number;
+  title: string;
+  imageUrl: string | null;
+  /** Bambu printer it was made for, e.g. "A1 mini". */
+  printer: string | null;
+  nozzle: number | null;
+  timeS: number;
+  grams: number;
+  plates: MakerWorldPlate[];
+  settings: { layerHeight: number | null; walls: number | null; infill: number | null };
+  isDefault: boolean;
+  prints: number;
+}
+
+export interface MakerWorldModel {
+  id: number;
+  title: string;
+  /** The model page. */
+  url: string;
+  imageUrl: string | null;
+  designer: string;
+  /** Has to be bought (or redeemed with points) on MakerWorld before it can be printed. */
+  needsPurchase: boolean;
+  profiles: MakerWorldProfile[];
+  /** The profile named in the pasted link (#profileId-…), if any. */
+  linkedProfileId: number | null;
+}
+
+/** The profile and plates someone picked from a MakerWorld model. */
+export interface MakerWorldPick {
+  designId: number;
+  designTitle: string;
+  profileId: number;
+  profileTitle: string;
+  printer: string | null;
+  /** Plate numbers picked (1-based). */
+  plates: number[];
+  plateCount: number;
+  /** The model page with this profile selected. */
+  url: string;
+  settings: MakerWorldProfile['settings'];
+  needsPurchase: boolean;
+  /** Pictures of the picked plates, on MakerWorld. */
+  plateImages: string[];
+  /** For "Change profile": whether there's anything else to pick. */
+  choices: boolean;
 }
 
 export interface UploadInfo {
@@ -368,8 +442,9 @@ export interface QuoteIssue {
  * - sliced:   the uploaded file was already sliced (exact)
  * - slicer:   sliced on the server with Bambu Studio (exact)
  * - geometry: estimated from the model's shape
+ * - makerworld: MakerWorld's own numbers for the picked print profile
  */
-export type EstimateSource = 'sliced' | 'slicer' | 'geometry';
+export type EstimateSource = 'sliced' | 'slicer' | 'geometry' | 'makerworld';
 
 export type SliceStatus = 'none' | 'queued' | 'running' | 'done' | 'failed';
 
@@ -431,6 +506,8 @@ export interface Job {
   startedAt: string | null;
   finishedAt: string | null;
   filaments: JobFilament[];
+  /** For a print from a MakerWorld link: which profile and plates to print. */
+  makerworld: MakerWorldPick | null;
   /** Planned (or, while printing, live) timing; progress is 0..1 while printing. */
   schedule: { startAt: string; endAt: string; progress?: number } | null;
 }

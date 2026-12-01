@@ -549,3 +549,36 @@ dialog.modal::backdrop { background: rgb(21 19 15 / 0.5); }
   .ams-row-head .segmented { width: 100%; }
   .ams-row-head .segmented button { flex: 1 1 0; }
 }
+
+/* ---------- MakerWorld links: picking a profile and plates ---------- */
+.mw-step { max-width: 860px; }
+.mw-model { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
+.mw-model img { width: 128px; height: 96px; object-fit: cover; border-radius: var(--radius-md); background: var(--sunken); }
+.mw-profile { align-items: flex-start; }
+.mw-profile .radio { margin-top: 2px; }
+.mw-pic { width: 72px; height: 72px; flex: none; border-radius: var(--radius-md); background: var(--sunken); overflow: hidden; }
+.mw-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mw-profile-text { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.mw-profile-text b { overflow-wrap: anywhere; }
+.mw-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
+.mw-swatches { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+.mw-plates { display: grid; grid-template-columns: repeat(auto-fill, minmax(156px, 1fr)); gap: var(--space-2); }
+.mw-plate {
+  position: relative; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3);
+  border-radius: var(--radius-md); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); cursor: pointer;
+}
+.mw-plate:hover { box-shadow: inset 0 0 0 1px var(--line-strong); }
+.mw-plate.on { background: var(--filament-soft); box-shadow: inset 0 0 0 2px var(--filament); }
+.mw-plate input { position: absolute; top: calc(var(--space-3) + 6px); left: calc(var(--space-3) + 6px); }
+.mw-plate-pic { aspect-ratio: 1; border-radius: var(--radius-sm); background: var(--sunken); overflow: hidden; }
+.mw-plate-pic img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.mw-plate-text { display: flex; flex-direction: column; gap: 2px; }
+.mw-error { color: var(--failed); }
+.mw-plate-strip { display: flex; gap: var(--space-2); overflow-x: auto; padding-bottom: 2px; }
+.mw-plate-strip figure { margin: 0; flex: none; width: 72px; display: flex; flex-direction: column; gap: 2px; align-items: center; }
+.mw-plate-strip img { width: 72px; height: 72px; object-fit: contain; background: var(--sunken); border-radius: var(--radius-sm); }
+.mw-job { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); }
+@media (max-width: 560px) {
+  .mw-pic { width: 56px; height: 56px; }
+  .mw-plates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

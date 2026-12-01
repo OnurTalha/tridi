@@ -22,6 +22,20 @@ const COLOR_CHANGE_S = 55; // AMS-style filament swap
 const COLOR_CHANGE_G = 0.4; // flushed material per swap
 const DEFAULT_DENSITY = 1.24;
 
+/** Build areas (mm) of Bambu printers that MakerWorld profiles are made for, by normalised name. */
+const BAMBU_BEDS: Record<string, [number, number, number]> = {
+  a1mini: [180, 180, 180],
+  a1: [256, 256, 256],
+  p1p: [256, 256, 256],
+  p1s: [256, 256, 256],
+  p2s: [256, 256, 256],
+  x1: [256, 256, 256],
+  x1carbon: [256, 256, 256],
+  x1e: [256, 256, 256],
+  h2d: [350, 320, 325],
+  h2s: [340, 320, 340],
+};
+
 export interface QuoteContext {
   analysis: ModelAnalysis;
   printer: Printer;
@@ -77,7 +91,8 @@ export function computeQuote(ctx: QuoteContext): Quote {
   let timeS: number;
   const fileSliced = analysis.sliced && analysis.sliced.timeS > 0 ? analysis.sliced : null;
   const exact = fileSliced ?? ctx.slicerResult ?? null;
-  const source: Quote['source'] = fileSliced ? 'sliced' : exact ? 'slicer' : 'geometry';
+  const mw = analysis.makerworld ?? null;
+  const source: Quote['source'] = fileSliced ? (mw ? 'makerworld' : 'sliced') : exact ? 'slicer' : 'geometry';
 
   if (exact) {
     unitTimeS = exact.timeS;
@@ -92,7 +107,9 @@ export function computeQuote(ctx: QuoteContext): Quote {
       const grams = unitGrams * quantity;
       slots.push({ slot: s.slot, filamentId: f?.id ?? null, grams, meters: gramsToMeters(grams, f), cost: 0 });
     });
-    if (exact.plates > 1) issues.push({ level: 'info', message: `Includes all ${exact.plates} plates in this file.` });
+    if (exact.plates > 1) {
+      issues.push({ level: 'info', message: mw ? `Includes the ${exact.plates} plates you picked.` : `Includes all ${exact.plates} plates in this file.` });
+    }
     if (source === 'slicer') {
       issues.push({ level: 'info', message: `Exact numbers: sliced with Bambu Studio using ${printer.name}'s profile and your settings.` });
     }
@@ -194,6 +211,18 @@ export function computeQuote(ctx: QuoteContext): Quote {
   const normModel = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
   if (source === 'sliced' && slicedFor && printer.model && normModel(slicedFor) !== normModel(printer.model)) {
     issues.push({ level: 'warning', message: `This file was sliced for a ${slicedFor}, not a ${printer.model}.` });
+  }
+  if (mw) {
+    if (mw.printer && printer.model && normModel(`Bambu Lab ${mw.printer}`) !== normModel(printer.model)) {
+      issues.push({ level: 'info', message: `Time and filament are MakerWorld's numbers for this profile, which was made for the ${mw.printer}. On ${printer.name} the time can differ a little.` });
+    } else {
+      issues.push({ level: 'info', message: "Time and filament are MakerWorld's numbers for this profile." });
+    }
+    const bed = mw.printer ? BAMBU_BEDS[normModel(mw.printer)] : undefined;
+    if (bed && (bed[0] > printer.buildX || bed[1] > printer.buildY || bed[2] > printer.buildZ)) {
+      issues.push({ level: 'warning', message: `This profile was made for the ${mw.printer}, which has a bigger build area than ${printer.name}. The owner will check that it fits.` });
+    }
+    if (mw.needsPurchase) issues.push({ level: 'warning', message: 'This model has to be bought on MakerWorld before it can be printed.' });
   }
   if (ctx.availability && !ctx.availability.available) {
     issues.push({ level: 'warning', message: `${printer.name} is currently ${printer.status}. Your print will wait until it is back.` });

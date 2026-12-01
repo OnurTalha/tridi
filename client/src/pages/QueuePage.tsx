@@ -6,7 +6,7 @@ import { JOB_STATUS, date, grams, money } from '../lib/format.ts';
 import { t } from '../lib/i18n.tsx';
 import { JobCard } from '../components/JobCard.tsx';
 import { Badge, Empty, Field, Loading, Modal, Swatch } from '../components/ui.tsx';
-import { IconDownload, IconInfo } from '../components/icons.tsx';
+import { IconDownload, IconInfo, IconLink } from '../components/icons.tsx';
 import type { Job, PrinterWithAvailability } from '../../../shared/types.ts';
 
 type Action = { kind: 'complete' | 'fail' | 'reject'; job: Job };
@@ -57,14 +57,22 @@ export function QueuePage() {
 
   const jobActions = (j: Job) => (
     <>
-      {j.hasSlicedFile && (
-        <a className="btn btn-sm" href={`/api/jobs/${j.id}/download?kind=sliced`} title={t("Sliced with this printer's profile and the requested settings")}>
-          <IconDownload /> {t('Ready-to-print file')}
+      {j.makerworld ? (
+        <a className="btn btn-sm" href={j.makerworld.url} target="_blank" rel="noreferrer" title={t('Print it from there with Open in Bambu Studio')}>
+          <IconLink /> {t('Open on MakerWorld')}
         </a>
+      ) : (
+        <>
+          {j.hasSlicedFile && (
+            <a className="btn btn-sm" href={`/api/jobs/${j.id}/download?kind=sliced`} title={t("Sliced with this printer's profile and the requested settings")}>
+              <IconDownload /> {t('Ready-to-print file')}
+            </a>
+          )}
+          <a className={`btn btn-sm ${j.hasSlicedFile ? 'btn-ghost' : ''}`} href={`/api/jobs/${j.id}/download`}>
+            <IconDownload /> {j.hasSlicedFile ? t('Original') : t('Download')}
+          </a>
+        </>
       )}
-      <a className={`btn btn-sm ${j.hasSlicedFile ? 'btn-ghost' : ''}`} href={`/api/jobs/${j.id}/download`}>
-        <IconDownload /> {j.hasSlicedFile ? t('Original') : t('Download')}
-      </a>
       {j.status === 'queued' && (
         <>
           <button className="btn btn-sm" disabled={busy} onClick={() => run(`/jobs/${j.id}/start`, undefined, t('Started “{title}”.', { title: j.title }))}>

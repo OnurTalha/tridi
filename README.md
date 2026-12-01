@@ -2,14 +2,16 @@
 
 A self-hosted web app that lets family and friends send print requests to your 3D printers. You don't have to discuss each print with them.
 
-People upload their own model or a MakerWorld download. Before they confirm, they see:
+People paste a **MakerWorld link**, or upload their own model. Before they confirm, they see:
 
-- a **3D preview** on your printer's build plate, in the filament colour they picked
+- a **3D preview** on your printer's build plate, in the filament colour they picked (for uploaded files; a MakerWorld print shows the designer's pictures)
 - the **exact print time and filament usage**, sliced on the server with Bambu Studio using your printer's profile
 - **when it will be ready**, based on what the printer is doing right now and who is in the queue
 - the **price**, itemised: filament, electricity, optional machine time, markup, handling fee and rounding
 
 They can also see your **filament inventory**, including which spools are loaded in the AMS, and **live printer status**: progress, layer and time left. They get an **email** when their print starts, finishes, fails or is declined.
+
+**MakerWorld links** are the quickest way in. After pasting one, people pick the print profile, if the model has several, and which of its plates to print. Profiles made for your printer come first. The time and filament are MakerWorld's own numbers for that profile, so nobody has to download anything. When you print it, the Queue's **Open on MakerWorld** button opens the exact profile; print it from there with *Open in Bambu Studio*. Tridi only reads a model's public details. MakerWorld files need a login, so Tridi never downloads them.
 
 A print that's set up but not sent is **saved as a draft** automatically. People can leave and pick it up later from *New print*, *My prints* or the home page.
 
@@ -84,11 +86,13 @@ A few things the printer reports that the app handles:
 - **Finish:** when the printer finishes, the request is marked done, the filament is deducted from the matched spools, and the person is emailed.
 - **Fail or cancel:** if the printer reports a failure or cancel, the request is marked failed, and the filament already used is deducted.
 - **Your own prints:** prints that don't match a request show as *busy*, and the next free slot accounts for them.
+- **MakerWorld prints** are opened from MakerWorld, so their name has no request number. One is matched when its name equals the request's name (the model's title, unless the person renamed it); otherwise use *Start printing* in the Queue.
 
 ## How time, filament and price are worked out
 
-| Upload | Result |
+| What they send | Result |
 |---|---|
+| **MakerWorld link** | **MakerWorld's numbers** for the picked profile and plates, made by Bambu Studio for the printer the profile was made for. On another printer the time can differ a little. A profile made for a printer with a bigger build area (e.g. H2D) gets a warning. |
 | **Sliced file:** `.gcode.3mf` (Bambu Studio / Orca: *Export plate sliced file*) or `.gcode` | **Exact.** Read from the file. |
 | **Model:** `.stl`, `.obj`, plain `.3mf`, with Bambu Studio installed | **Exact.** Sliced on the server with your printer's stock profile, plate and the requested quality, infill, walls and supports. Usually takes a few seconds. |
 | **MakerWorld / Bambu project `.3mf`**, with Bambu Studio installed | **Exact.** Made for your printer: sliced with the designer's own settings. Made for another printer, or with different materials: re-targeted to your printer's profile. |
