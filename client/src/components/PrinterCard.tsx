@@ -147,13 +147,13 @@ export function PrinterCard({
                 className={`tray ${tray.active ? 'active' : ''} ${tray.type ? '' : 'is-empty'}`}
                 title={
                   tray.type
-                    ? `${label}: ${[tray.spoolName, tray.name ?? tray.type].filter(Boolean).join(' · ')}${tray.active ? ` (${t('printing with it')})` : ''}`
+                    ? `${label}: ${[tray.spoolName ?? tray.bambuName, tray.name ?? tray.type].filter(Boolean).join(' · ')}${tray.active ? ` (${t('printing with it')})` : ''}`
                     : `${label}: ${t('empty')}`
                 }
               >
                 <span className="tray-slot">{slotTag(tray.id, multiAms)}</span>
                 {tray.color ? <Swatch hex={tray.color} size={22} /> : <span className="swatch tray-empty" style={{ width: 22, height: 22 }} />}
-                <span className="tray-label">{tray.type ? (tray.spoolName ?? tray.type) : t('Empty')}</span>
+                <span className="tray-label">{tray.type ? (tray.spoolName ?? tray.bambuName ?? tray.type) : t('Empty')}</span>
                 {sub && <span className="tray-remain">{sub}</span>}
               </div>
             );

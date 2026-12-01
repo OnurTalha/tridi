@@ -17,14 +17,6 @@ Today, someone who wants to change a request (colour, copies, a note) has to can
 
 ## Ideas
 
-### Add spools from what's loaded in the AMS
-
-The printer already reports the material and colour in each AMS slot. A slot that doesn't match any spool in the inventory could offer **Add to inventory**, filled in from the slot. That's quicker than typing in about 20 spools by hand.
-
-*Notes:* the live status has each slot's material, colour and Bambu product name (e.g. "PLA Basic").
-
-*Added 2026-11-11.*
-
 ### Show when the printer needs attention
 
 When the A1 stops for a problem (filament ran out, a clog, a failed first layer), the printer card only shows "Paused". It could say **Needs attention** with the reason, and email the owner.
@@ -64,3 +56,5 @@ Multi-colour models are shown in a single colour. Showing each part in the colou
 ## Done
 
 - **Drafts:** an unsent print is saved automatically and can be continued later. *2026-11-11*
+- **Add spools from the AMS:** when the AMS holds spools that aren't in the inventory, the owner is asked whether to save each one. Bambu spools are recognised by their RFID tag; saved spools stay after they leave the AMS. *2026-11-12*
+- **Light or dark theme:** a sun / moon button in the header and on sign-in, and *Theme* on the account page (Same as device, Always light, Always dark), saved per device. *2026-11-12*

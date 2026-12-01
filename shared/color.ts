@@ -29,3 +29,35 @@ export function baseMaterial(material: string): string {
   const m = material.toUpperCase().match(/PETG|PCTG|PLA|ABS|ASA|TPU|PC|PA\d*|PVA|HIPS|PET|PP|PE/);
   return m ? m[0] : material.toUpperCase();
 }
+
+/** Plain colour names for spools whose maker gives none (English; the app translates them). */
+const BASIC_COLORS: [string, string][] = [
+  ['Black', '#111111'],
+  ['White', '#F5F5F5'],
+  ['Dark grey', '#4A4A4A'],
+  ['Grey', '#8A8A8A'],
+  ['Silver', '#C4C4C4'],
+  ['Red', '#C8102E'],
+  ['Orange', '#F07D19'],
+  ['Yellow', '#F5D000'],
+  ['Green', '#2BA84A'],
+  ['Dark green', '#1E5631'],
+  ['Blue', '#1F4FBF'],
+  ['Light blue', '#8CC8E8'],
+  ['Navy', '#1B2A55'],
+  ['Purple', '#7B3FA0'],
+  ['Pink', '#F2A0C0'],
+  ['Brown', '#6B3E26'],
+  ['Beige', '#D9C3A5'],
+];
+
+/** "Green" for #18C241: the closest plain colour name. */
+export function basicColorName(hex: string): string {
+  let best = BASIC_COLORS[0];
+  let bestD = Infinity;
+  for (const c of BASIC_COLORS) {
+    const d = colorDistance(hex, c[1]);
+    if (d < bestD) [best, bestD] = [c, d];
+  }
+  return best[0];
+}

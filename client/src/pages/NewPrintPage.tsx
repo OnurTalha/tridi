@@ -629,10 +629,10 @@ export function NewPrintPage() {
             </div>
             {!sliced && (
               <>
-                <Field label={t('Quality')} hint={t('Finer layers look smoother but take longer.')}>
+                <Field group label={t('Quality')} hint={t('Finer layers look smoother but take longer.')}>
                   <Segmented label={t('Quality')} value={ps.layerHeight} options={layerOptions} onChange={(v) => setPs({ ...ps, layerHeight: v })} />
                 </Field>
-                <Field label={t('Strength (infill {pct})', { pct: pct(ps.infill) })} hint={t('More infill makes a heavier, stronger part.')}>
+                <Field group label={t('Strength (infill {pct})', { pct: pct(ps.infill) })} hint={t('More infill makes a heavier, stronger part.')}>
                   <Segmented
                     label={t('Infill')}
                     value={INFILL_OPTIONS.some((o) => o.value === ps.infill) ? ps.infill : -1}

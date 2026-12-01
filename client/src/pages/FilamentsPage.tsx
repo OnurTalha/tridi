@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router';
 import { api, errorMessage } from '../api.ts';
 import { useSession } from '../lib/auth.tsx';
 import { useApi } from '../lib/useApi.ts';
@@ -6,6 +7,7 @@ import { useToast } from '../lib/toast.tsx';
 import { grams, money } from '../lib/format.ts';
 import { t } from '../lib/i18n.tsx';
 import { SpoolCard } from '../components/SpoolCard.tsx';
+import { AmsBanner, AmsImportModal, useAmsCandidates } from '../components/AmsImport.tsx';
 import { Empty, ErrorNote, Field, Loading, Modal, Switch } from '../components/ui.tsx';
 import { IconPlus } from '../components/icons.tsx';
 import { CURRENCY_SYMBOL, MATERIAL_PRESETS } from '../../../shared/presets.ts';
@@ -17,6 +19,17 @@ export function FilamentsPage() {
   const list = useApi<Filament[]>(isAdmin && showArchived ? '/filaments?all=1' : '/filaments');
   const [material, setMaterial] = useState<string>('');
   const [editing, setEditing] = useState<Filament | 'new' | null>(null);
+  const ams = useAmsCandidates(isAdmin);
+  const [importing, setImporting] = useState(false);
+  const [params, setParams] = useSearchParams();
+
+  // Home links here with ?ams=1 to open the AMS review straight away.
+  useEffect(() => {
+    if (params.get('ams') === '1' && ams.data?.length) {
+      setImporting(true);
+      setParams({}, { replace: true });
+    }
+  }, [params, setParams, ams.data]);
 
   if (list.loading) return <Loading />;
   const spools = list.data ?? [];
@@ -39,12 +52,19 @@ export function FilamentsPage() {
         {isAdmin && (
           <div className="row">
             <Switch checked={showArchived} onChange={setShowArchived} label={t('Show archived')} />
+            {!!ams.data?.length && (
+              <button className="btn" onClick={() => setImporting(true)}>
+                {t('Import from AMS')}
+              </button>
+            )}
             <button className="btn btn-primary" onClick={() => setEditing('new')}>
               <IconPlus /> {t('Add spool')}
             </button>
           </div>
         )}
       </div>
+
+      {isAdmin && <AmsBanner candidates={ams.data} onReview={() => setImporting(true)} />}
 
       {materials.length > 2 && (
         <div className="row" style={{ marginBottom: 'var(--space-5)', gap: 'var(--space-2)' }}>
@@ -94,6 +114,18 @@ export function FilamentsPage() {
             />
           ))}
         </div>
+      )}
+
+      {importing && ams.data && (
+        <AmsImportModal
+          candidates={ams.data}
+          onClose={() => setImporting(false)}
+          onSaved={() => {
+            setImporting(false);
+            ams.reload();
+            list.reload();
+          }}
+        />
       )}
 
       {editing && (

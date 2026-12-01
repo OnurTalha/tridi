@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router';
 import { api, errorMessage } from '../api.ts';
 import { useAuth } from '../lib/auth.tsx';
 import { Logo } from '../components/Logo.tsx';
+import { ThemeToggle } from '../components/ThemeToggle.tsx';
 import { APP_NAME } from '../../../shared/presets.ts';
 import { ErrorNote, Field } from '../components/ui.tsx';
 import { LanguageSwitch, getLang, t, tr } from '../lib/i18n.tsx';
@@ -52,7 +53,10 @@ export function AuthPage({ mode: requested }: { mode: 'login' | 'register' }) {
             <Logo />
             {me.shopName !== APP_NAME && <span className="brand-name">{me.shopName}</span>}
           </div>
-          <LanguageSwitch />
+          <div className="auth-switches">
+            <ThemeToggle />
+            <LanguageSwitch />
+          </div>
         </div>
         <form className="card stack-lg" onSubmit={submit}>
           <div>

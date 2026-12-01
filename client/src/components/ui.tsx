@@ -73,13 +73,24 @@ export function LayerProgress({ value, detail, segments = 24 }: { value: number;
   );
 }
 
-export function Field({ label, hint, children, className }: { label: string; hint?: ReactNode; children: ReactNode; className?: string }) {
-  return (
-    <label className={`field ${className ?? ''}`}>
+/**
+ * A labelled control. `group` is for controls made of several buttons (Segmented): a <label> would
+ * press the first button when its text is clicked.
+ */
+export function Field({ label, hint, children, className, group }: { label: string; hint?: ReactNode; children: ReactNode; className?: string; group?: boolean }) {
+  const inner = (
+    <>
       <span className="field-label">{label}</span>
       {children}
       {hint && <span className="field-hint">{hint}</span>}
-    </label>
+    </>
+  );
+  return group ? (
+    <div className={`field ${className ?? ''}`} role="group" aria-label={label}>
+      {inner}
+    </div>
+  ) : (
+    <label className={`field ${className ?? ''}`}>{inner}</label>
   );
 }
 

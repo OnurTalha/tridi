@@ -15,6 +15,8 @@ A print that's set up but not sent is **saved as a draft** automatically. People
 
 The app is in **English and Turkish**. Everyone starts in their browser's language and can switch with **EN | TR** in the header, on the sign-in page, or on their account page. The choice is saved to their account, so it follows them to other devices and their emails use it too.
 
+Colours are **light or dark**, following the phone's or computer's own setting. The sun / moon button next to EN | TR switches between them; *Your account → Theme* goes back to following the device. That choice is saved on each device separately.
+
 You get:
 
 - a **queue** with ready-to-print sliced files
@@ -42,6 +44,11 @@ On first visit you create the **owner account**. Then:
 
 1. **Printers → Add printer.** Pick your model (e.g. *Bambu Lab A1*) to fill in the defaults, and choose your build plate. To get live status, fill in the **Live status** section (see below) and press **Test connection**.
 2. **Filament → Add spool.** Add each spool with its material, brand, colour, grams left and price per kg. Material and brand pick the matching Bambu Studio filament profile when slicing.
+
+   With live status set up, Tridi also offers the spools loaded in the AMS. The Filament page (and your home page) asks about any AMS spool that isn't in your inventory yet. You choose per spool whether to save it, with the details filled in from the printer:
+   - **Bambu spools** with an RFID tag come with their product name, Bambu's colour name (when Bambu Studio is installed), weight and grams left. The tag identifies the spool itself, so it's never added twice.
+   - **Other spools** come with material and colour only. Fill in the grams left, because the AMS can't measure them. Tridi can only recognise them by material and colour, so a second identical spool shows as "Looks like your …", and you can still add it as a new one.
+   - Spools you save stay in your inventory after you take them out of the AMS. Spools you choose not to add aren't asked about again; **Import from AMS** shows them all.
 3. **Settings.** Set:
    - pricing (all prices are in Turkish lira, ₺)
    - the **app address** (e.g. `http://192.168.1.106:3000`), which is used in email links and invites

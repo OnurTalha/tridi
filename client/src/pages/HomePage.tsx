@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 import { useSession } from '../lib/auth.tsx';
 import { useApi, useTick } from '../lib/useApi.ts';
 import { PrinterCard } from '../components/PrinterCard.tsx';
+import { AmsBanner, useAmsCandidates } from '../components/AmsImport.tsx';
 import { SpoolRow } from '../components/SpoolCard.tsx';
 import { Badge, Empty, Loading } from '../components/ui.tsx';
 import { draftLink, draftTitle, editedAgo, useDrafts } from '../components/DraftList.tsx';
@@ -18,6 +19,7 @@ export function HomePage() {
   const drafts = useDrafts();
   const allActive = useApi<Job[]>(isAdmin ? '/jobs?scope=all&status=active' : null, { poll: 30_000 });
   const owed = useApi<Job[]>(isAdmin ? '/jobs?scope=all&status=history&limit=500' : null);
+  const ams = useAmsCandidates(isAdmin);
   useTick();
 
   const anyFree = printers.data?.some((p) => p.availability.freeNow);
@@ -37,6 +39,8 @@ export function HomePage() {
           </div>
         </div>
       )}
+
+      {isAdmin && <AmsBanner candidates={ams.data} to="/filament?ams=1" />}
 
       <div className="hero">
         <div>

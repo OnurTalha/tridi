@@ -148,6 +148,16 @@ const migrations: string[] = [
   `
   ALTER TABLE users ADD COLUMN language TEXT NOT NULL DEFAULT '';
   `,
+  // v5: spools imported from the AMS. A Bambu spool's RFID tag id identifies it exactly;
+  // ams_skipped remembers the AMS spools the owner chose not to add, so they aren't asked again.
+  `
+  ALTER TABLE filaments ADD COLUMN rfid TEXT NOT NULL DEFAULT '';
+  CREATE INDEX filaments_rfid ON filaments(rfid) WHERE rfid != '';
+  CREATE TABLE ams_skipped (
+    key TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL DEFAULT ${NOW}
+  );
+  `,
 ];
 
 const { user_version: current } = db.prepare('PRAGMA user_version').get() as { user_version: number };

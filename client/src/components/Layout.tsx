@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet } from 'react-router';
 import { useAuth, useSession } from '../lib/auth.tsx';
 import { Logo } from './Logo.tsx';
+import { ThemeToggle } from './ThemeToggle.tsx';
 import { APP_NAME } from '../../../shared/presets.ts';
 import { firstName } from '../lib/format.ts';
 import { LanguageSwitch, t } from '../lib/i18n.tsx';
@@ -39,6 +40,7 @@ export function Layout() {
             ))}
           </nav>
           <div className="user-menu">
+            <ThemeToggle />
             <LanguageSwitch onChange={chooseLanguage} />
             <Link to="/account" title={t('Your account')}>
               {firstName(user.name)}

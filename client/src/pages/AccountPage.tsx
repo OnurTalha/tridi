@@ -2,13 +2,15 @@ import { useState, type FormEvent } from 'react';
 import { api, errorMessage } from '../api.ts';
 import { useAuth, useSession } from '../lib/auth.tsx';
 import { useToast } from '../lib/toast.tsx';
-import { ErrorNote, Field, Switch } from '../components/ui.tsx';
+import { ErrorNote, Field, Segmented, Switch } from '../components/ui.tsx';
 import { t, useLang } from '../lib/i18n.tsx';
+import { useTheme, type Theme } from '../lib/theme.ts';
 import { LANGUAGES, isLang } from '../../../shared/i18n.ts';
 
 export function AccountPage() {
   const { refresh, chooseLanguage } = useAuth();
   const { lang } = useLang();
+  const { theme, setTheme } = useTheme();
   const { user } = useSession();
   const toast = useToast();
   const [name, setName] = useState(user.name);
@@ -51,6 +53,18 @@ export function AccountPage() {
               </option>
             ))}
           </select>
+        </Field>
+        <Field group label={t('Theme')} hint={t('Saved on this device only.')}>
+          <Segmented<Theme>
+            label={t('Theme')}
+            value={theme}
+            options={[
+              { value: 'system', label: t('Same as device') },
+              { value: 'light', label: t('Always light') },
+              { value: 'dark', label: t('Always dark') },
+            ]}
+            onChange={setTheme}
+          />
         </Field>
         <Switch checked={emailNotify} onChange={setEmailNotify} label={t('Email me at {email} when my prints start, finish or need attention', { email: user.email })} />
         <div className="form-grid">

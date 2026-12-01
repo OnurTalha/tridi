@@ -84,10 +84,56 @@ export interface AmsTray {
   remain: number | null;
   name: string | null;
   active: boolean;
+  /** The spool's RFID tag id (Bambu spools only): identifies the spool itself. */
+  uuid: string | null;
+  /** Filament weight of a full spool from the tag, e.g. 1000 (Bambu spools only). */
+  spoolWeight: number | null;
+  /** Bambu's filament preset id, e.g. "GFA19", and colour code, e.g. "B00" (from the tag). */
+  profileId: string | null;
+  colorCode: string | null;
+  /** Bambu's name for the colour, e.g. "Jade White" (Bambu spools, when Bambu Studio is installed). */
+  bambuName: string | null;
   /** Inventory spool this tray was matched to by colour and material. */
   filamentId: number | null;
   /** That spool's colour name, e.g. "Latte Brown". */
   spoolName: string | null;
+}
+
+/** A spool loaded in a connected printer's AMS, as offered for import into the inventory. */
+export interface AmsCandidate {
+  /** Stable id for this spool: "rfid:<tag id>" for Bambu spools, otherwise printer, slot, material and colour. */
+  key: string;
+  printerId: number;
+  printerName: string;
+  trayId: number;
+  /** "Slot 2", "External spool" (English, translated by the app). */
+  label: string;
+  type: string;
+  colorHex: string;
+  /** Has a Bambu RFID tag. */
+  tagged: boolean;
+  /** Percent left according to the tag. */
+  remainPct: number | null;
+  /**
+   * known: in the inventory (same RFID tag). similar: looks like an inventory spool (same material and
+   * colour), which for a spool without a tag is assumed to be it. new: not in the inventory.
+   */
+  status: 'known' | 'similar' | 'new';
+  match: { filamentId: number; colorName: string; material: string; brand: string } | null;
+  /** The owner chose not to add it before. */
+  skipped: boolean;
+  /** Prefill for the inventory; colorName is '' when there's no name to suggest. */
+  suggest: {
+    material: string;
+    brand: string;
+    colorName: string;
+    colorHex: string;
+    spoolWeight: number;
+    remaining: number;
+    /** From the latest spool of the same material, if any. */
+    costPerKg: number | null;
+    density: number;
+  };
 }
 
 export interface PrinterLive {

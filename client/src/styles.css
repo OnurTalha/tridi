@@ -40,7 +40,11 @@ svg { flex: none; }
 .brand-name { color: var(--ink-muted); }
 /* Tridi lockup: the light one on light grounds, the dark one on dark (same rules as tokens.css). */
 .logo { display: inline-flex; flex: none; }
+.logo-full, .logo-mark { display: inline-flex; }
 .logo img { height: 28px; width: auto; }
+/* The mark alone (its file has more space around it, so it's drawn larger to match the lockup's mark). */
+.logo-mark { display: none; }
+.logo-mark img { height: 34px; margin: -3px 0; }
 .logo-dark { display: none; }
 [data-theme="dark"] .logo-light { display: none; }
 [data-theme="dark"] .logo-dark { display: block; }
@@ -488,10 +492,21 @@ dialog.modal::backdrop { background: rgb(21 19 15 / 0.5); }
 .lang-switch button.on { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1px var(--line-strong); }
 .lang-switch button:hover:not(.on) { color: var(--ink); }
 
+/* ---------- theme button (sun / moon), beside the language switch ---------- */
+.theme-toggle {
+  display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; padding: 0;
+  border: 0; border-radius: var(--radius-pill); background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--ink-muted); cursor: pointer;
+}
+.theme-toggle:hover { color: var(--ink); }
+.auth-switches { display: flex; align-items: center; gap: var(--space-2); }
+
 /* ---------- phones ---------- */
 @media (max-width: 760px) {
   .topbar-inner { flex-wrap: wrap; height: auto; gap: 0; padding: 0 var(--space-4); }
   .brand { height: 56px; flex: 1; }
+  /* The header logo turns into the mark when the menu leaves it under ~112px (docs/DESIGN.md: under 120px). */
+  .topbar .brand { container-type: inline-size; min-width: 34px; }
   .nav { order: 3; flex-basis: 100%; margin: 0 calc(-1 * var(--space-4)); padding: 0 var(--space-3) var(--space-2); }
   .container { padding: var(--space-5) var(--space-4) var(--space-7); }
   h1 { font: var(--type-title); letter-spacing: var(--type-title-tracking); }
@@ -499,6 +514,10 @@ dialog.modal::backdrop { background: rgb(21 19 15 / 0.5); }
   .card { padding: var(--space-4); }
   .grid { gap: var(--space-4); }
   .modal-head h2 { font: var(--type-heading); }
+}
+@container (max-width: 112px) {
+  .logo-full { display: none; }
+  .logo-mark { display: inline-flex; }
 }
 @media (max-width: 560px) {
   .job-thumb { width: 64px; height: 64px; }
@@ -510,4 +529,23 @@ dialog.modal::backdrop { background: rgb(21 19 15 / 0.5); }
 @media (prefers-reduced-motion: reduce) {
   .live-dot.on::before, .toast { animation: none; }
   .meter > span { transition: none; }
+}
+
+/* ---------- import from the AMS ---------- */
+.ams-banner { align-items: center; }
+.ams-banner .grow { display: flex; flex-direction: column; }
+.ams-list { display: flex; flex-direction: column; }
+.ams-row { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) 0; border-top: 1px solid var(--line); }
+.ams-row:first-child { border-top: 0; padding-top: 0; }
+.ams-row-head { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.ams-row-head .segmented { flex: none; }
+.ams-row-head .segmented button { flex: none; min-width: 0; padding: 6px var(--space-3); white-space: nowrap; }
+.ams-row-title { font-weight: 600; overflow-wrap: anywhere; }
+.ams-fields { padding-left: calc(32px + var(--space-3)); }
+.field.has-error input { border-color: var(--failed); }
+.field.has-error .field-hint { color: var(--failed); }
+@media (max-width: 560px) {
+  .ams-fields { padding-left: 0; }
+  .ams-row-head .segmented { width: 100%; }
+  .ams-row-head .segmented button { flex: 1 1 0; }
 }

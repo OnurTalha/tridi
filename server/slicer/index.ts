@@ -56,6 +56,12 @@ function profilesRootFor(bin: string): string | null {
 
 let status: (SlicerStatus & { root: string | null; checkedFor: string }) | null = null;
 
+/** Bambu Studio's resources/profiles folder, if Bambu Studio was found. */
+export function slicerProfilesRoot(): string | null {
+  slicerStatus();
+  return status?.root ?? null;
+}
+
 export function slicerStatus(): SlicerStatus {
   const { slicerPath } = getSettings();
   if (status && status.checkedFor === slicerPath) {

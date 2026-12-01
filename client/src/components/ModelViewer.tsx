@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { t } from '../lib/i18n.tsx';
+import { useTheme } from '../lib/theme.ts';
 import * as THREE from 'three';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -75,14 +76,8 @@ export function ModelViewer({ url, color, plate, captureRef, onReady }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Stage | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
-  // Bumped when the system switches between light and dark, to redraw the plate in the new colours.
-  const [scheme, setScheme] = useState(0);
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const onChange = () => setScheme((n) => n + 1);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
+  // Light or dark: the plate is redrawn in the new colours when it changes.
+  const { scheme } = useTheme();
 
   // Scene setup, once.
   useEffect(() => {

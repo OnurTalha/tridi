@@ -80,6 +80,7 @@ Tridi means “3D”, and the mark says it in one shape: a solid **D with two sl
 | Fonts | `client/src/styles/fonts.css`, self-hosted from `@fontsource-variable` (Latin and Turkish subsets) under the family names in the tokens |
 | Logos, favicon, app icons | `client/public/brand/`, served at `/brand/…`; web-app manifest in `client/public/manifest.webmanifest` |
 | Header and sign-in logo | `client/src/components/Logo.tsx` (switches to the dark lockup in the dark theme) |
+| Light / dark choice | `client/src/lib/theme.ts`, `components/ThemeToggle.tsx` |
 
 Token names in CSS:
 
@@ -108,6 +109,8 @@ Decisions for cases the design system doesn't cover (agreed 2026-11-12):
 - **One primary button per view.** Buttons in list rows, such as queue cards and drafts, and in empty states are secondary.
 - **Paused** and **warning** badge glyphs are drawn to match the system's own; add them to the design system if it gets a warning colour.
 - **Money** is always Turkish lira (`CURRENCY` in `shared/presets.ts`), written with the symbol in both languages: ₺184.50 / ₺184,50. There's no currency setting.
+- **Light or dark** follows the device unless the person picks one. The sun / moon button beside EN | TR (`ThemeToggle`) switches it; it's icon-only, as a universally known control. *Your account → Theme* offers Same as device, Always light and Always dark. The choice is saved in the browser, not the account (`client/src/lib/theme.ts`); `client/index.html` applies it before the first paint by setting `data-theme` on `<html>`.
+- **Segmented in a form:** wrap it in `<Field group>`, which renders a `div`. A `<label>` would press the first option when its text is clicked.
 - **Emails** (`server/notify.ts`) can't use CSS variables, so they repeat the light theme's values. Update them if the light colours change.
 
 Every text in the UI needs a Turkish translation too; see "Translations" in the README.

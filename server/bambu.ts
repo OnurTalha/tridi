@@ -222,6 +222,8 @@ export class BambuLink {
         // percentage only means something for tagged (Bambu) spools.
         const tagged = hasId(tray?.tag_uid) || hasId(tray?.tray_uuid);
         const remain = tagged ? numOrNull(tray?.remain) : null;
+        const weight = tagged ? numOrNull(tray?.tray_weight) : null;
+        const idName = String(tray?.tray_id_name ?? ''); // e.g. "A19-B00": filament A19, colour B00
         out.push({
           id,
           label: units.length > 1 ? `AMS ${u + 1} · ${slot + 1}` : `Slot ${slot + 1}`,
@@ -230,6 +232,11 @@ export class BambuLink {
           remain: remain !== null && remain >= 0 ? remain : null,
           name: tray?.tray_sub_brands ? String(tray.tray_sub_brands) : null,
           active: now === String(id),
+          uuid: tagged && hasId(tray?.tray_uuid) ? String(tray.tray_uuid).toUpperCase() : null,
+          spoolWeight: weight !== null && weight > 0 ? weight : null,
+          profileId: tray?.tray_info_idx ? String(tray.tray_info_idx) : null,
+          colorCode: tagged && idName.includes('-') ? idName.split('-')[1] : null,
+          bambuName: null,
           filamentId: null,
           spoolName: null,
         });
@@ -247,6 +254,11 @@ export class BambuLink {
         remain: null,
         name: vt.tray_sub_brands ? String(vt.tray_sub_brands) : null,
         active: now === '254',
+        uuid: hasId(vt.tray_uuid) ? String(vt.tray_uuid).toUpperCase() : null,
+        spoolWeight: numOrNull(vt.tray_weight) || null,
+        profileId: vt.tray_info_idx ? String(vt.tray_info_idx) : null,
+        colorCode: String(vt.tray_id_name ?? '').includes('-') ? String(vt.tray_id_name).split('-')[1] : null,
+        bambuName: null,
         filamentId: null,
         spoolName: null,
       });
