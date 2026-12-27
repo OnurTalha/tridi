@@ -16,6 +16,7 @@ import { makerworldRouter } from './routes/makerworld.ts';
 import { settingsRouter, usersRouter } from './routes/admin.ts';
 import { stopAllLinks, syncLinks } from './bambu.ts';
 import { startTracker } from './tracker.ts';
+import { startRunTracker } from './runs.ts';
 import { resetSliceQueue } from './slicer/index.ts';
 
 const app = express();
@@ -81,6 +82,7 @@ if (IS_PROD) {
 resetSliceQueue();
 syncLinks();
 startTracker();
+startRunTracker();
 cleanupOrphanUploads();
 pruneSessions();
 const shutdown = () => {

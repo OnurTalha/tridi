@@ -3,12 +3,14 @@ import { useSession } from '../lib/auth.tsx';
 import { useApi, useTick } from '../lib/useApi.ts';
 import { PrinterCard } from '../components/PrinterCard.tsx';
 import { AmsBanner, useAmsCandidates } from '../components/AmsImport.tsx';
+import { OwnPrintsBanner, useOwnPrints } from '../components/OwnPrints.tsx';
 import { SpoolRow } from '../components/SpoolCard.tsx';
 import { Badge, Empty, Loading } from '../components/ui.tsx';
 import { draftLink, draftTitle, editedAgo, useDrafts } from '../components/DraftList.tsx';
 import { IconInfo, IconPlus } from '../components/icons.tsx';
 import { JOB_STATUS, clock, firstName, money } from '../lib/format.ts';
 import { t } from '../lib/i18n.tsx';
+import { LOW_STOCK_G } from '../../../shared/presets.ts';
 import type { Filament, Job, PrinterWithAvailability } from '../../../shared/types.ts';
 
 export function HomePage() {
@@ -20,6 +22,7 @@ export function HomePage() {
   const allActive = useApi<Job[]>(isAdmin ? '/jobs?scope=all&status=active' : null, { poll: 30_000 });
   const owed = useApi<Job[]>(isAdmin ? '/jobs?scope=all&status=history&limit=500' : null);
   const ams = useAmsCandidates(isAdmin);
+  const runs = useOwnPrints(isAdmin);
   useTick();
 
   const anyFree = printers.data?.some((p) => p.availability.freeNow);
@@ -41,6 +44,7 @@ export function HomePage() {
       )}
 
       {isAdmin && <AmsBanner candidates={ams.data} to="/filament?ams=1" />}
+      {isAdmin && <OwnPrintsBanner runs={runs.data} />}
 
       <div className="hero">
         <div>
@@ -76,7 +80,7 @@ export function HomePage() {
           </Link>
           <Link to="/filament" className="card card-tight kpi">
             <div className="label">{t('Spools low or out')}</div>
-            <div className="value">{spools.filter((f) => f.available < 150).length}</div>
+            <div className="value">{spools.filter((f) => f.available < LOW_STOCK_G).length}</div>
           </Link>
         </div>
       )}

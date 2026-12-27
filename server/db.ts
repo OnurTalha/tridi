@@ -158,6 +158,50 @@ const migrations: string[] = [
     created_at TEXT NOT NULL DEFAULT ${NOW}
   );
   `,
+  // v6: the filament manager. Every change to a spool's grams is logged (spool_log), spools know
+  // their empty weight (for weighing) and spare rolls, and the owner's own prints seen on the printer
+  // are kept until their filament is counted (printer_runs). Past requests' usage starts the log.
+  `
+  ALTER TABLE filaments ADD COLUMN empty_weight REAL;
+  ALTER TABLE filaments ADD COLUMN spares INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE filaments ADD COLUMN shop_url TEXT NOT NULL DEFAULT '';
+
+  CREATE TABLE printer_runs (
+    id INTEGER PRIMARY KEY,
+    printer_id INTEGER REFERENCES printers(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    file TEXT NOT NULL DEFAULT '',
+    started_at TEXT,
+    ended_at TEXT,
+    outcome TEXT,
+    progress REAL,
+    status TEXT NOT NULL DEFAULT 'running',
+    spools TEXT NOT NULL DEFAULT '[]'
+  );
+  CREATE INDEX printer_runs_status ON printer_runs(status);
+
+  CREATE TABLE spool_log (
+    id INTEGER PRIMARY KEY,
+    filament_id INTEGER NOT NULL REFERENCES filaments(id) ON DELETE CASCADE,
+    at TEXT NOT NULL DEFAULT ${NOW},
+    kind TEXT NOT NULL,
+    delta REAL NOT NULL,
+    remaining REAL,
+    job_id INTEGER REFERENCES jobs(id) ON DELETE SET NULL,
+    run_id INTEGER REFERENCES printer_runs(id) ON DELETE SET NULL,
+    note TEXT NOT NULL DEFAULT ''
+  );
+  CREATE INDEX spool_log_filament ON spool_log(filament_id, at);
+
+  INSERT INTO spool_log (filament_id, at, kind, delta, remaining, job_id)
+    SELECT jf.filament_id, COALESCE(j.finished_at, j.updated_at), 'print', -jf.used_grams, NULL, j.id
+    FROM job_filaments jf JOIN jobs j ON j.id = jf.job_id
+    WHERE jf.filament_id IS NOT NULL AND jf.used_grams > 0 AND j.status IN ('completed', 'failed');
+  `,
+  // v7: sign-up is open to anyone, so the invite code is gone.
+  `
+  DELETE FROM settings WHERE key = 'inviteCode';
+  `,
 ];
 
 const { user_version: current } = db.prepare('PRAGMA user_version').get() as { user_version: number };

@@ -39,7 +39,6 @@ export interface Settings extends PublicSettings {
   minCharge: number;
   roundTo: number;
   wastePct: number;
-  inviteCode: string;
   /** Address people use to reach the app, for links in emails (e.g. http://192.168.1.20:3000). */
   publicUrl: string;
   smtpHost: string;
@@ -213,19 +212,92 @@ export interface Filament {
   brand: string;
   colorName: string;
   colorHex: string;
+  /** Filament on a full roll, e.g. 1000. */
   spoolWeight: number;
+  /** Grams left on the roll in use. */
   remaining: number;
+  /** Sealed rolls of the same filament on the shelf. */
+  spares: number;
+  /** remaining + spares × spoolWeight */
+  onHand: number;
   /** Grams promised to queued/printing jobs. */
   reserved: number;
-  /** remaining - reserved */
+  /** onHand - reserved */
   available: number;
+  /** What the empty spool itself weighs, for weighing it on a scale; null until known. */
+  emptyWeight: number | null;
   costPerKg: number;
   density: number;
   diameter: number;
   notes: string;
+  /** Where the owner buys it (owner only). */
+  shopUrl: string;
   active: boolean;
   /** e.g. "A1 · Slot 2" when this spool is loaded in a connected printer's AMS. */
   loadedIn: string | null;
+  /** Grams used by prints in the last 30 days. */
+  used30d: number;
+  /** When a print last used it. */
+  lastUsedAt: string | null;
+}
+
+/**
+ * One change to a spool's grams:
+ * - added: put in the inventory
+ * - print: a request that finished (or failed) took its filament
+ * - own: the owner's own print, counted from the printer or logged by hand
+ * - weighed: set from a kitchen scale
+ * - corrected: set by hand in the spool's details
+ * - new_roll: an empty roll replaced by a full one
+ */
+export type SpoolLogKind = 'added' | 'print' | 'own' | 'weighed' | 'corrected' | 'new_roll';
+
+export interface SpoolLogEntry {
+  id: number;
+  at: string;
+  kind: SpoolLogKind;
+  /** Grams added (+) or used (−). */
+  delta: number;
+  /** Grams left afterwards; null for entries rebuilt from prints made before the history existed. */
+  remaining: number | null;
+  jobId: number | null;
+  jobTitle: string | null;
+  runId: number | null;
+  note: string;
+}
+
+/** A spool that fed one of the owner's own prints, as seen in the AMS. */
+export interface RunSpool {
+  /** The inventory spool it was matched to, if any. */
+  filamentId: number | null;
+  /** "Slot 2", "External spool" (English, translated by the app). */
+  label: string;
+  type: string | null;
+  color: string | null;
+  /** Grams counted for it, once the owner has counted the print. */
+  grams?: number;
+}
+
+/**
+ * A print the printer ran without a request: the owner's own, from Bambu Studio, Handy or MakerWorld.
+ * Tracked from live status so its filament can be taken off the spools.
+ */
+export interface PrinterRun {
+  id: number;
+  printerId: number | null;
+  printerName: string | null;
+  name: string;
+  /** null when the app first saw it mid-print. */
+  startedAt: string | null;
+  endedAt: string | null;
+  /** finished, or stopped (failed or cancelled) at `progress`. null while it's still printing. */
+  outcome: 'finished' | 'stopped' | null;
+  progress: number | null;
+  /** running: still printing. to_count: ended, waiting for the owner. counted / skipped: done. */
+  status: 'running' | 'to_count' | 'counted' | 'skipped';
+  spools: RunSpool[];
+  /** Grams per spool the last time a print with the same name was counted, in the same order. */
+  lastTime: number[] | null;
 }
 
 export interface PrintSettings {

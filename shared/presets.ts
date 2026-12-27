@@ -75,3 +75,6 @@ export const CURRENCY_SYMBOL = '₺';
 
 /** The app's name. Also the default for Settings → name; the header shows the logo, plus the name when it differs. */
 export const APP_NAME = 'Tridi';
+
+/** A spool counts as running low below this many grams available (and is "out" at 0). */
+export const LOW_STOCK_G = 150;

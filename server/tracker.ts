@@ -31,14 +31,15 @@ export function jobTag(id: number): string {
   return `PD${id}`;
 }
 
-function printingOn(printerId: number): Job | null {
+export function printingOn(printerId: number): Job | null {
   return listJobs({ statuses: ['printing'] }).find((j) => j.printerId === printerId) ?? null;
 }
 
 export function matchQueuedJob(printerId: number, jobName: string | null): Job | null {
   if (!jobName) return null;
   const queued = listJobs({ statuses: ['queued'] });
-  const tag = jobName.match(/\bPD-?(\d+)\b/i);
+  // "PD12 Dragon", "PD12_dragon_plate_1": the tag may be followed by an underscore, which \b misses.
+  const tag = jobName.match(/(?:^|[^a-z0-9])PD-?(\d+)(?!\d)/i);
   if (tag) {
     const hit = queued.find((j) => j.id === Number(tag[1]));
     if (hit) return hit;

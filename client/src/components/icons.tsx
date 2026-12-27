@@ -1,6 +1,6 @@
 // Icons: Lucide, 1.75px stroke, 16px by default (docs/DESIGN.md → Iconography).
 // The names are the app's own, so pages don't depend on Lucide's names.
-import { Box, Check, CircleAlert, Clock, Download, ExternalLink, Info, Moon, Plus, Sun, TriangleAlert, Upload, X, type LucideIcon, type LucideProps } from 'lucide-react';
+import { Box, Check, CircleAlert, Clock, Download, ExternalLink, History, Info, Moon, Plus, Scale, Sun, TriangleAlert, Upload, X, type LucideIcon, type LucideProps } from 'lucide-react';
 
 type P = Omit<LucideProps, 'ref'>;
 
@@ -22,3 +22,5 @@ export const IconLink = icon(ExternalLink);
 export const IconClock = icon(Clock);
 export const IconSun = icon(Sun);
 export const IconMoon = icon(Moon);
+export const IconScale = icon(Scale);
+export const IconHistory = icon(History);

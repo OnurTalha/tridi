@@ -23,6 +23,7 @@ You get:
 
 - a **queue** with ready-to-print sliced files
 - **automatic tracking**: the printer starting and finishing a request updates it and deducts the filament
+- a **filament manager** that keeps every spool's grams right: a history of every change, weighing on a kitchen scale, your own prints counted too, spare rolls and a running-low list
 - a **payments** view that shows who owes what
 - emails about new requests, failed prints and low filament
 
@@ -45,7 +46,7 @@ npm start          # production at http://localhost:3000
 On first visit you create the **owner account**. Then:
 
 1. **Printers → Add printer.** Pick your model (e.g. *Bambu Lab A1*) to fill in the defaults, and choose your build plate. To get live status, fill in the **Live status** section (see below) and press **Test connection**.
-2. **Filament → Add spool.** Add each spool with its material, brand, colour, grams left and price per kg. Material and brand pick the matching Bambu Studio filament profile when slicing.
+2. **Filament → Add spool.** Add each spool with its material, brand, colour, grams left and price per kg. Material and brand pick the matching Bambu Studio filament profile when slicing. If you're not sure how much is left, **Weigh** it afterwards (see "Keeping filament right" below).
 
    With live status set up, Tridi also offers the spools loaded in the AMS. The Filament page (and your home page) asks about any AMS spool that isn't in your inventory yet. You choose per spool whether to save it, with the details filled in from the printer:
    - **Bambu spools** with an RFID tag come with their product name, Bambu's colour name (when Bambu Studio is installed), weight and grams left. The tag identifies the spool itself, so it's never added twice.
@@ -53,10 +54,10 @@ On first visit you create the **owner account**. Then:
    - Spools you save stay in your inventory after you take them out of the AMS. Spools you choose not to add aren't asked about again; **Import from AMS** shows them all.
 3. **Settings.** Set:
    - pricing (all prices are in Turkish lira, ₺)
-   - the **app address** (e.g. `http://192.168.1.106:3000`), which is used in email links and invites
+   - the **app address** (e.g. `http://192.168.1.106:3000`), which is used in email links and the sign-up link
    - a "How to pay" note
    - **email** (see below)
-4. **Settings → Invite people.** Copy the invite link and send it to family and friends.
+4. **Settings → Sign-up link.** Anyone can create an account (there's no invite code), so share the link wherever you like. Visitors who aren't signed in first see a short page that explains how it works in three steps, with an example of the time, filament and price they'll see. New accounts are limited to 5 per hour from one address, against bulk sign-ups. You can delete unwanted accounts under **Settings → People**.
 
 ## Live status from a Bambu Lab printer
 
@@ -85,8 +86,20 @@ A few things the printer reports that the app handles:
 - **Start:** download a request from the Queue; the file name starts with its number, like `PD12 Phone stand.gcode.3mf`. When the printer starts that file, the request moves to *printing* and the person is emailed. The number is looked for in both the print name and the file name, so it also works from the SD card. Without a number, a print whose name exactly matches a waiting request's title or file name is matched. Case and accents are ignored, so "ŞAPKA" matches "Şapka".
 - **Finish:** when the printer finishes, the request is marked done, the filament is deducted from the matched spools, and the person is emailed.
 - **Fail or cancel:** if the printer reports a failure or cancel, the request is marked failed, and the filament already used is deducted.
-- **Your own prints:** prints that don't match a request show as *busy*, and the next free slot accounts for them.
+- **Your own prints:** prints that don't match a request show as *busy*, and the next free slot accounts for them. Tridi also notes which spools fed them, so you can count their filament (see below).
 - **MakerWorld prints** are opened from MakerWorld, so their name has no request number. One is matched when its name equals the request's name (the model's title, unless the person renamed it); otherwise use *Start printing* in the Queue.
+
+## Keeping filament right
+
+The printer never tells anyone how much filament is left on a spool without a Bambu tag, and even tagged spools only report a rough percentage. So Tridi keeps its own count, and each spool's **Details** show why it says what it says: a history of every change with what was left afterwards.
+
+- **Requests** take their filament off when they're marked done (or finished by automatic tracking). A failed one takes off what you enter. Past requests from before the history existed are listed too.
+- **Your own prints** (from Bambu Studio, Handy or MakerWorld) count as well:
+  - With live status, Tridi notices every print that isn't a request and which AMS spools fed it. When it ends, it's listed under *Your own prints* on the Filament page (and your home page asks about it). The printer doesn't report grams, so you enter them: Bambu Studio shows them after slicing, and MakerWorld for each plate. When you print the same thing again, last time's grams are filled in. Skip a print that was really a request, so it isn't counted twice.
+  - Without live status (for example on a server that can't see the printer), use **Log use** on the spool.
+- **Weigh** a spool on a kitchen scale to set it exactly. Tridi takes the empty spool off: weigh an empty one of the same brand once, and it's remembered (and offered for other spools of that brand).
+- **New roll** when a roll runs out: it goes back to full, optionally from your **spare rolls**, the sealed ones on the shelf. Spare rolls count towards what people can order.
+- **Running low** lists spools under 150 g, counting spare rolls and what queued prints need, with a **Buy more** link if you saved where you buy it. The page also shows what's on hand, what it's worth and how much you've used in the last 30 days, and each spool says how long it lasts at that pace.
 
 ## How time, filament and price are worked out
 
@@ -142,6 +155,8 @@ server/            Express API (Node 24 runs the TypeScript directly, no build s
   slicer/          Bambu Studio CLI: profile flattening, slice planning, background queue
   bambu.ts         live printer status over local MQTT
   tracker.ts       printer events → request start / finish / fail
+  runs.ts          printer events → your own prints, waiting to be counted
+  spools.ts        every change to a spool's grams, and its history
   ams.ts           matches AMS trays to inventory spools
   notify.ts        email notifications
   jobs-service.ts  request lifecycle (shared by the API and the tracker)

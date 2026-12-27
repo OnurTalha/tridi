@@ -6,9 +6,8 @@ import { db, nowIso, tx } from './db.ts';
 import { HttpError, badRequest, conflict, num, type Body } from './http.ts';
 import { getJob, getPrinter } from './repo.ts';
 import { notifyCompleted, notifyFailed, notifyLowStock, notifyRejected, notifyStarted } from './notify.ts';
+import { logSpool } from './spools.ts';
 import type { Job, JobStatus } from '../shared/types.ts';
-
-export const LOW_STOCK_G = 150;
 
 function setStatus(id: number, status: JobStatus, extra: Record<string, string | number | null> = {}) {
   const cols = Object.keys(extra);
@@ -34,16 +33,16 @@ function releasePrinter(printerId: number | null) {
 function deductFilament(job: Job, used: unknown, fraction: number) {
   const given = Array.isArray(used) ? (used as Body[]) : [];
   const low: { colorName: string; material: string; remaining: number }[] = [];
+  const bySpool = new Map<number, number>(); // one history entry per spool, even when it fed several slots
   for (const f of job.filaments) {
     const entry = given.find((u) => Number(u.slot) === f.slot);
     const grams = entry ? num(entry.grams, 'Used grams', { min: 0, max: 100000 }) : Math.round(f.grams * fraction * 10) / 10;
     db.prepare('UPDATE job_filaments SET used_grams = ? WHERE job_id = ? AND slot = ?').run(grams, job.id, f.slot);
-    if (f.filamentId === null || grams <= 0) continue;
-    const before = db.prepare('SELECT remaining FROM filaments WHERE id = ?').get(f.filamentId) as { remaining: number } | undefined;
-    db.prepare('UPDATE filaments SET remaining = MAX(0, remaining - ?) WHERE id = ?').run(grams, f.filamentId);
-    if (before && before.remaining >= LOW_STOCK_G && before.remaining - grams < LOW_STOCK_G) {
-      low.push({ colorName: f.colorName, material: f.material, remaining: before.remaining - grams });
-    }
+    if (f.filamentId !== null && grams > 0) bySpool.set(f.filamentId, (bySpool.get(f.filamentId) ?? 0) + grams);
+  }
+  for (const [filamentId, grams] of bySpool) {
+    const r = logSpool(filamentId, 'print', { delta: -grams, jobId: job.id });
+    if (r?.crossedLow) low.push({ colorName: r.colorName, material: r.material, remaining: r.after });
   }
   return low;
 }

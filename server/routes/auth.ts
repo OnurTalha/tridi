@@ -48,6 +48,20 @@ function recordFailure(ip: string) {
   else f.count++;
 }
 
+// Anyone can sign up, so limit new accounts to 5 per hour per IP address against bulk sign-ups.
+const signups = new Map<string, { count: number; resetAt: number }>();
+function checkSignupRate(ip: string) {
+  const now = Date.now();
+  for (const [key, s] of signups) if (s.resetAt < now) signups.delete(key);
+  const s = signups.get(ip);
+  if (s && s.count >= 5) throw new HttpError(429, 'Too many new accounts from here. Please wait an hour and try again.');
+}
+function recordSignup(ip: string) {
+  const s = signups.get(ip);
+  if (!s || s.resetAt < Date.now()) signups.set(ip, { count: 1, resetAt: Date.now() + 60 * 60_000 });
+  else s.count++;
+}
+
 authRouter.get('/me', (_req, res) => {
   const user = currentUser(res);
   const settings = getSettings();
@@ -74,21 +88,21 @@ authRouter.post('/setup', (req, res) => {
   res.status(201).json({ ok: true });
 });
 
+/** Anyone can create an account (there's no invite code). */
 authRouter.post('/register', (req, res) => {
+  const ip = req.ip ?? 'unknown';
+  checkSignupRate(ip);
   const b = bodyOf(req);
   const name = str(b.name, 'Name', { max: 80 });
   const email = readEmail(b.email);
   const password = readPassword(b.password);
-  const normalise = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
-  if (typeof b.inviteCode !== 'string' || normalise(b.inviteCode) !== normalise(getSettings().inviteCode)) {
-    throw badRequest('That invite code is not valid. Ask the printer owner for the current one.');
-  }
   if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) {
     throw conflict('An account with this email already exists. Try signing in.');
   }
   const r = db
     .prepare('INSERT INTO users (name, email, password_hash, language) VALUES (?, ?, ?, ?)')
     .run(name, email, hashPassword(password), isLang(b.language) ? b.language : '');
+  recordSignup(ip);
   startSession(res, req, Number(r.lastInsertRowid));
   res.status(201).json({ ok: true });
 });

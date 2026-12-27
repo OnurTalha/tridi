@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link } from 'react-router';
 import { api, errorMessage } from '../api.ts';
 import { useAuth } from '../lib/auth.tsx';
 import { Logo } from '../components/Logo.tsx';
@@ -12,12 +12,10 @@ type Mode = 'login' | 'register' | 'setup';
 
 export function AuthPage({ mode: requested }: { mode: 'login' | 'register' }) {
   const { me, refresh } = useAuth();
-  const [params] = useSearchParams();
   const mode: Mode = me.needsSetup ? 'setup' : requested;
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [inviteCode, setInviteCode] = useState(params.get('code') ?? '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -29,7 +27,7 @@ export function AuthPage({ mode: requested }: { mode: 'login' | 'register' }) {
       // New accounts start in the language they signed up in.
       const language = getLang();
       if (mode === 'setup') await api('/auth/setup', { body: { name, email, password, language } });
-      else if (mode === 'register') await api('/auth/register', { body: { name, email, password, inviteCode, language } });
+      else if (mode === 'register') await api('/auth/register', { body: { name, email, password, language } });
       else await api('/auth/login', { body: { email, password } });
       await refresh();
     } catch (err) {
@@ -41,7 +39,7 @@ export function AuthPage({ mode: requested }: { mode: 'login' | 'register' }) {
 
   const copy = {
     setup: { title: t('Set up your print desk'), lead: t('Create the owner account. You can add printers and filament next.'), button: t('Create owner account') },
-    register: { title: t('Create your account'), lead: t('You need the invite code from the printer owner.'), button: t('Create account') },
+    register: { title: t('Create your account'), lead: t('Make an account to send prints and follow them.'), button: t('Create account') },
     login: { title: t('Welcome back'), lead: t('Sign in to send a print or check on yours.'), button: t('Sign in') },
   }[mode];
 
@@ -49,10 +47,10 @@ export function AuthPage({ mode: requested }: { mode: 'login' | 'register' }) {
     <div className="auth-wrap">
       <div className="auth-card">
         <div className="row-between">
-          <div className="brand">
+          <Link to="/" className="brand">
             <Logo />
             {me.shopName !== APP_NAME && <span className="brand-name">{me.shopName}</span>}
-          </div>
+          </Link>
           <div className="auth-switches">
             <ThemeToggle />
             <LanguageSwitch />
@@ -81,11 +79,6 @@ export function AuthPage({ mode: requested }: { mode: 'login' | 'register' }) {
               required
             />
           </Field>
-          {mode === 'register' && (
-            <Field label={t('Invite code')}>
-              <input type="text" value={inviteCode} onChange={(e) => setInviteCode(e.target.value)} placeholder="ABCD-1234" required className="mono" />
-            </Field>
-          )}
           {error && <ErrorNote>{error}</ErrorNote>}
           <button className="btn btn-primary btn-lg btn-block" disabled={busy}>
             {busy ? <span className="spinner" /> : copy.button}

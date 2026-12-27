@@ -36,7 +36,7 @@ export function SettingsPage() {
     setSaving(true);
     setError(null);
     try {
-      const { inviteCode: _i, slicer: _s, emailError: _e, smtpPassSet: _p, smtpPass: _pw, ...rest } = s!;
+      const { slicer: _s, emailError: _e, smtpPassSet: _p, smtpPass: _pw, ...rest } = s!;
       const next = await api<OwnerSettings>('/settings', { method: 'PUT', body: { ...rest, ...(newPass ? { smtpPass: newPass } : {}) } });
       setS(next);
       setNewPass('');
@@ -64,15 +64,8 @@ export function SettingsPage() {
     }
   }
 
-  async function newCode() {
-    if (!confirm(t('Make a new invite code? The old one will stop working for new sign-ups.'))) return;
-    const next = await api<OwnerSettings>('/settings/invite', { method: 'POST' });
-    setS({ ...s!, inviteCode: next.inviteCode });
-    toast(t('New invite code created.'));
-  }
-
   const origin = s.publicUrl || location.origin;
-  const inviteLink = `${origin}/register?code=${encodeURIComponent(s.inviteCode)}`;
+  const signupLink = `${origin}/register`;
   const localOnly = !s.publicUrl && /^(localhost|127\.|\[::1\])/.test(location.hostname);
 
   // Worked example so the owner can sanity-check their pricing.
@@ -99,7 +92,7 @@ export function SettingsPage() {
             <Field label={t('Name of your print desk')} className="full">
               <input type="text" value={s.shopName} onChange={(e) => set('shopName', e.target.value)} maxLength={60} />
             </Field>
-            <Field label={t('App address')} hint={t('The address others use to open this app. Used for links in emails and invites.')} className="full">
+            <Field label={t('App address')} hint={t('The address others use to open this app. Used for links in emails and the sign-up link.')} className="full">
               <input type="url" value={s.publicUrl} onChange={(e) => set('publicUrl', e.target.value)} placeholder="http://192.168.1.20:3000" />
             </Field>
             <Field label={t('Note on the home page')} hint={t('e.g. “Away until Sunday, prints start Monday.” Leave empty to hide.')} className="full">
@@ -219,26 +212,20 @@ export function SettingsPage() {
       </form>
 
       <section className="card stack section">
-        <h2>{t('Invite people')}</h2>
-        <p className="card-sub">{t('Share this link (or the code) with family and friends so they can create an account.')}</p>
+        <h2>{t('Sign-up link')}</h2>
+        <p className="card-sub">{t('Anyone can create an account. Share this link so people find the sign-up page.')}</p>
         <div className="row">
-          <span className="chip invite-code">
-            {s.inviteCode}
-          </span>
           <button
             className="btn btn-sm"
             onClick={() => {
-              navigator.clipboard?.writeText(inviteLink).then(() => toast(t('Invite link copied.')), () => toast(inviteLink));
+              navigator.clipboard?.writeText(signupLink).then(() => toast(t('Sign-up link copied.')), () => toast(signupLink));
             }}
           >
-            {t('Copy invite link')}
-          </button>
-          <button className="btn btn-sm btn-ghost" onClick={newCode}>
-            {t('New code')}
+            {t('Copy sign-up link')}
           </button>
         </div>
         <span className="small muted mono" style={{ overflowWrap: 'anywhere' }}>
-          {inviteLink}
+          {signupLink}
         </span>
         {localOnly && (
           <Notice>

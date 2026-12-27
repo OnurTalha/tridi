@@ -6,6 +6,7 @@ import { ToastProvider } from './lib/toast.tsx';
 import { LangBoundary, LanguageProvider } from './lib/i18n.tsx';
 import { Layout } from './components/Layout.tsx';
 import { AuthPage } from './pages/AuthPage.tsx';
+import { LandingPage } from './pages/LandingPage.tsx';
 import { HomePage } from './pages/HomePage.tsx';
 import { NewPrintPage } from './pages/NewPrintPage.tsx';
 import { MyPrintsPage } from './pages/MyPrintsPage.tsx';
@@ -27,6 +28,8 @@ function AppRoutes() {
   if (!signedIn) {
     return (
       <Routes>
+        {/* Before the owner account exists, there's only setup to show. */}
+        <Route index element={me.needsSetup ? <Navigate to="/login" replace /> : <LandingPage />} />
         <Route path="/register" element={<AuthPage mode="register" />} />
         <Route path="/login" element={<AuthPage mode="login" />} />
         <Route path="*" element={<Navigate to="/login" replace state={{ from: location.pathname }} />} />

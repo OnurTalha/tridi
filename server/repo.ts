@@ -4,6 +4,7 @@ import { db } from './db.ts';
 import { UPLOAD_DIR } from './config.ts';
 import { computeSchedule, type Schedule } from './schedule.ts';
 import { loadedSpools } from './ams.ts';
+import { usageBySpool } from './spools.ts';
 import type {
   CostBreakdown,
   EstimateSource,
@@ -77,10 +78,15 @@ export function reservedGrams(): Map<number, number> {
   return new Map(rows.map((r) => [r.id, r.grams]));
 }
 
-function toFilament(r: Row, reserved: Map<number, number>, loaded: Map<number, string>): Filament {
+type Usage = ReturnType<typeof usageBySpool>;
+
+function toFilament(r: Row, reserved: Map<number, number>, loaded: Map<number, string>, usage: Usage): Filament {
   const id = num(r.id);
   const remaining = num(r.remaining);
+  const spares = num(r.spares);
+  const onHand = Math.round((remaining + spares * num(r.spool_weight)) * 10) / 10;
   const res = Math.round((reserved.get(id) ?? 0) * 10) / 10;
+  const used = usage.get(id);
   return {
     id,
     material: text(r.material),
@@ -89,29 +95,36 @@ function toFilament(r: Row, reserved: Map<number, number>, loaded: Map<number, s
     colorHex: text(r.color_hex),
     spoolWeight: num(r.spool_weight),
     remaining,
+    spares,
+    onHand,
     reserved: res,
-    available: Math.round((remaining - res) * 10) / 10,
+    available: Math.round((onHand - res) * 10) / 10,
+    emptyWeight: r.empty_weight === null || r.empty_weight === undefined ? null : num(r.empty_weight),
     costPerKg: num(r.cost_per_kg),
     density: num(r.density),
     diameter: num(r.diameter),
     notes: text(r.notes),
+    shopUrl: text(r.shop_url),
     active: num(r.active) === 1,
     loadedIn: loaded.get(id) ?? null,
+    used30d: used?.used30d ?? 0,
+    lastUsedAt: used?.lastUsedAt ?? null,
   };
 }
 
 export function listFilaments(includeInactive = false): Filament[] {
   const reserved = reservedGrams();
   const loaded = loadedSpools();
+  const usage = usageBySpool();
   const rows = db
     .prepare(`SELECT * FROM filaments ${includeInactive ? '' : 'WHERE active = 1'} ORDER BY material, color_name`)
     .all();
-  return rows.map((r) => toFilament(r, reserved, loaded));
+  return rows.map((r) => toFilament(r, reserved, loaded, usage));
 }
 
 export function getFilament(id: number): Filament | null {
   const r = db.prepare('SELECT * FROM filaments WHERE id = ?').get(id);
-  return r ? toFilament(r, reservedGrams(), new Map()) : null;
+  return r ? toFilament(r, reservedGrams(), new Map(), usageBySpool()) : null;
 }
 
 // ---------- jobs ----------

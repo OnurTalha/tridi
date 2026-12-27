@@ -47,6 +47,21 @@ Drag requests up or down in the Queue to change what prints first.
 
 *Added 2026-11-05.*
 
+### Count own prints' grams automatically
+
+Today the owner types the grams of their own prints (Tridi only knows which spools fed them). The printer keeps the print's file on its SD card, which says the grams per filament, so Tridi could read them itself.
+
+*Notes:* the file is reachable over the printer's FTPS (port 990, user `bblp`, the access code), read-only. Not tried on the A1 yet: where the file sits differs between prints sent from Bambu Studio and from the cloud, and it needs the SD card. Test with the real printer first.
+
+*Added 2026-12-28.*
+
+### Drying and spool labels
+
+- Note when a spool was last dried, and remind about the ones that soak up moisture (PETG, TPU, nylon) after a few weeks open.
+- Print a small label with a QR code per spool that opens its details, for weighing it quickly.
+
+*Added 2026-12-28.*
+
 ### Each part in its own colour in the 3D preview
 
 Multi-colour models are shown in a single colour. Showing each part in the colour picked for it makes it easier to check before sending.
@@ -57,5 +72,7 @@ Multi-colour models are shown in a single colour. Showing each part in the colou
 
 - **Drafts:** an unsent print is saved automatically and can be continued later. *2026-11-11*
 - **Add spools from the AMS:** when the AMS holds spools that aren't in the inventory, the owner is asked whether to save each one. Bambu spools are recognised by their RFID tag; saved spools stay after they leave the AMS. *2026-11-12*
+- **Open sign-up and a landing page:** no invite code any more; anyone can create an account, up to 5 an hour from one address. Signed-out visitors see a page that explains the app in three steps, with an example quote. *2026-12-28*
+- **Filament manager:** every change to a spool's grams is kept in its history (requests, own prints, weighing, changes by hand, new rolls). Own prints seen on the printer wait to be counted, prefilled from last time; without live status they're logged on the spool. Weighing takes off the empty spool's remembered weight. Spare rolls, a new-roll action, a running-low list with shop links, stock worth, 30-day use and how long each spool lasts. *2026-12-28*
 - **Print from a MakerWorld link:** pasting a link is the main way to start a print; uploading a file stays beside it. People pick the profile and plates, and see MakerWorld's time and filament with the price. The owner opens the profile on MakerWorld to print it. *2026-12-01*
 - **Light or dark theme:** a sun / moon button in the header and on sign-in, and *Theme* on the account page (Same as device, Always light, Always dark), saved per device. *2026-11-12*

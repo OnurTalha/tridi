@@ -1,25 +1,54 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { api, errorMessage } from '../api.ts';
 import { useSession } from '../lib/auth.tsx';
 import { useApi } from '../lib/useApi.ts';
-import { useToast } from '../lib/toast.tsx';
 import { grams, money } from '../lib/format.ts';
 import { t } from '../lib/i18n.tsx';
-import { SpoolCard } from '../components/SpoolCard.tsx';
+import { SpoolCard, paceText } from '../components/SpoolCard.tsx';
+import { SpoolTools, type SpoolTool } from '../components/SpoolDialogs.tsx';
+import { OwnPrints, useOwnPrints } from '../components/OwnPrints.tsx';
 import { AmsBanner, AmsImportModal, useAmsCandidates } from '../components/AmsImport.tsx';
-import { Empty, ErrorNote, Field, Loading, Modal, Switch } from '../components/ui.tsx';
-import { IconPlus } from '../components/icons.tsx';
-import { CURRENCY_SYMBOL, MATERIAL_PRESETS } from '../../../shared/presets.ts';
+import { Badge, Empty, Loading, Swatch, Switch } from '../components/ui.tsx';
+import { IconLink, IconPlus, IconScale } from '../components/icons.tsx';
+import { LOW_STOCK_G } from '../../../shared/presets.ts';
 import type { Filament } from '../../../shared/types.ts';
+
+type Sort = 'material' | 'least' | 'used' | 'name';
+const SORT_KEY = 'tridi.filamentSort';
+const isSort = (v: unknown): v is Sort => v === 'material' || v === 'least' || v === 'used' || v === 'name';
+
+function savedSort(): Sort {
+  try {
+    const v = localStorage.getItem(SORT_KEY);
+    if (isSort(v)) return v;
+  } catch {
+    /* storage blocked */
+  }
+  return 'material';
+}
+
+const SORTS: Record<Sort, (a: Filament, b: Filament) => number> = {
+  material: (a, b) => a.material.localeCompare(b.material) || a.colorName.localeCompare(b.colorName),
+  least: (a, b) => a.available - b.available,
+  used: (a, b) => b.used30d - a.used30d || (b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? ''),
+  name: (a, b) => a.colorName.localeCompare(b.colorName),
+};
+
+interface Open {
+  id: number | null;
+  tool: SpoolTool;
+  fromDetails: boolean;
+}
 
 export function FilamentsPage() {
   const { isAdmin } = useSession();
   const [showArchived, setShowArchived] = useState(false);
   const list = useApi<Filament[]>(isAdmin && showArchived ? '/filaments?all=1' : '/filaments');
   const [material, setMaterial] = useState<string>('');
-  const [editing, setEditing] = useState<Filament | 'new' | null>(null);
+  const [sort, setSortState] = useState<Sort>(savedSort);
+  const [open, setOpen] = useState<Open | null>(null);
   const ams = useAmsCandidates(isAdmin);
+  const runs = useOwnPrints(isAdmin);
   const [importing, setImporting] = useState(false);
   const [params, setParams] = useSearchParams();
 
@@ -31,11 +60,34 @@ export function FilamentsPage() {
     }
   }, [params, setParams, ams.data]);
 
+  // A spool that was removed (or archived while archived ones are hidden) has nothing left to show.
+  const gone = !!open && open.id !== null && !!list.data && !list.data.some((f) => f.id === open.id);
+  useEffect(() => {
+    if (gone) setOpen(null);
+  }, [gone]);
+
+  const setSort = (s: Sort) => {
+    setSortState(s);
+    try {
+      localStorage.setItem(SORT_KEY, s);
+    } catch {
+      /* storage blocked */
+    }
+  };
+
   if (list.loading) return <Loading />;
   const spools = list.data ?? [];
+  const active = spools.filter((f) => f.active);
   const materials = ['', ...Array.from(new Set(spools.map((f) => f.material))).sort()];
-  const shown = material === '' ? spools : spools.filter((f) => f.material === material);
-  const total = spools.filter((f) => f.active).reduce((s, f) => s + Math.max(0, f.available), 0);
+  const shown = (material === '' ? spools : spools.filter((f) => f.material === material)).slice().sort(SORTS[sort]);
+  const total = active.reduce((s, f) => s + Math.max(0, f.available), 0);
+  const onHand = active.reduce((s, f) => s + f.onHand, 0);
+  const worth = active.reduce((s, f) => s + (f.onHand / 1000) * f.costPerKg, 0);
+  const used30 = active.reduce((s, f) => s + f.used30d, 0);
+  const low = active.filter((f) => f.available < LOW_STOCK_G).sort(SORTS.least);
+  const openSpool = open?.id != null ? (spools.find((f) => f.id === open.id) ?? null) : null;
+
+  const tool = (f: Filament, which: SpoolTool) => setOpen({ id: f.id, tool: which, fromDetails: false });
 
   return (
     <>
@@ -43,9 +95,7 @@ export function FilamentsPage() {
         <div>
           <h1>{t('Filament')}</h1>
           <p>
-            {spools.length
-              ? t('{n} spools · {total} available in total.', { n: spools.filter((f) => f.active).length, total: grams(total) })
-              : t('What is on the shelf right now.')}{' '}
+            {active.length ? t('{n} spools · {total} available in total.', { n: active.length, total: grams(total) }) : t('What is on the shelf right now.')}{' '}
             {!isAdmin && t('Reserved means it is already promised to prints in the queue.')}
           </p>
         </div>
@@ -57,7 +107,7 @@ export function FilamentsPage() {
                 {t('Import from AMS')}
               </button>
             )}
-            <button className="btn btn-primary" onClick={() => setEditing('new')}>
+            <button className="btn btn-primary" onClick={() => setOpen({ id: null, tool: 'edit', fromDetails: false })}>
               <IconPlus /> {t('Add spool')}
             </button>
           </div>
@@ -66,13 +116,85 @@ export function FilamentsPage() {
 
       {isAdmin && <AmsBanner candidates={ams.data} onReview={() => setImporting(true)} />}
 
-      {materials.length > 2 && (
-        <div className="row" style={{ marginBottom: 'var(--space-5)', gap: 'var(--space-2)' }}>
-          {materials.map((m) => (
-            <button key={m} className={`chip chip-btn ${material === m ? 'on' : ''}`} onClick={() => setMaterial(m)}>
-              {m || t('All')}
-            </button>
-          ))}
+      {isAdmin && active.length > 0 && (
+        <div className="kpis filament-kpis">
+          <div className="card card-tight kpi">
+            <div className="label">{t('On hand')}</div>
+            <div className="value">{grams(onHand)}</div>
+            {worth > 0 && <div className="small muted fig">{t('worth {price}', { price: money(worth) })}</div>}
+          </div>
+          <div className="card card-tight kpi">
+            <div className="label">{t('Used in 30 days')}</div>
+            <div className="value">{grams(used30)}</div>
+          </div>
+          <div className="card card-tight kpi">
+            <div className="label">{t('Spools low or out')}</div>
+            <div className={`value ${low.length ? 'stock-low-value' : ''}`}>{low.length}</div>
+          </div>
+        </div>
+      )}
+
+      {isAdmin && <OwnPrints runs={runs.data} spools={spools} onChange={() => (runs.reload(), list.reload())} />}
+
+      {isAdmin && low.length > 0 && (
+        <section className="card section-card">
+          <div className="section-head">
+            <h2>{t('Running low')}</h2>
+          </div>
+          <p className="small muted">{t('Under {grams} left, counting spare rolls and what queued prints need.', { grams: grams(LOW_STOCK_G) })}</p>
+          <div className="list-rows">
+            {low.map((f) => (
+              <div className="spool low-row" key={f.id}>
+                <Swatch hex={f.colorHex} size={26} />
+                <div className="info">
+                  <div className="name">{f.colorName}</div>
+                  <div className="meta">
+                    {f.material}
+                    {f.brand && ` · ${f.brand}`}
+                  </div>
+                </div>
+                {f.available <= 0 ? (
+                  <Badge tone="failed">{t('Out')}</Badge>
+                ) : (
+                  <Badge tone="failed" glyph="warning">
+                    <span className="fig">{grams(f.available)}</span>
+                  </Badge>
+                )}
+                <div className="row low-actions">
+                  {f.shopUrl && (
+                    <a className="btn btn-sm" href={f.shopUrl} target="_blank" rel="noreferrer noopener">
+                      {t('Buy more')} <IconLink />
+                    </a>
+                  )}
+                  <button className="btn btn-sm" onClick={() => tool(f, 'roll')}>
+                    {t('New roll')}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {spools.length > 0 && (
+        <div className="row-between filament-toolbar">
+          <div className="row" style={{ gap: 'var(--space-2)' }}>
+            {materials.length > 2 &&
+              materials.map((m) => (
+                <button key={m} className={`chip chip-btn ${material === m ? 'on' : ''}`} onClick={() => setMaterial(m)}>
+                  {m || t('All')}
+                </button>
+              ))}
+          </div>
+          <label className="row small muted sort-pick">
+            {t('Sort')}
+            <select className="btn-sm" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
+              <option value="material">{t('Material')}</option>
+              <option value="least">{t('Least left')}</option>
+              <option value="used">{t('Most used')}</option>
+              <option value="name">{t('Colour name')}</option>
+            </select>
+          </label>
         </div>
       )}
 
@@ -82,7 +204,7 @@ export function FilamentsPage() {
             title={t('No filament yet')}
             action={
               isAdmin ? (
-                <button className="btn" onClick={() => setEditing('new')}>
+                <button className="btn" onClick={() => setOpen({ id: null, tool: 'edit', fromDetails: false })}>
                   {t('Add your first spool')}
                 </button>
               ) : undefined
@@ -93,26 +215,46 @@ export function FilamentsPage() {
         </div>
       ) : (
         <div className="grid grid-cards">
-          {shown.map((f) => (
-            <SpoolCard
-              key={f.id}
-              filament={f}
-              extra={
-                isAdmin ? (
-                  <div className="small muted">
-                    {t('{left} of {size} left · {price}/kg', { left: grams(f.remaining), size: grams(f.spoolWeight), price: money(f.costPerKg) })}
-                  </div>
-                ) : undefined
-              }
-              actions={
-                isAdmin ? (
-                  <button className="btn btn-sm" onClick={() => setEditing(f)}>
-                    {t('Edit')}
-                  </button>
-                ) : undefined
-              }
-            />
-          ))}
+          {shown.map((f) => {
+            const pace = paceText(f);
+            return (
+              <SpoolCard
+                key={f.id}
+                filament={f}
+                extra={
+                  isAdmin ? (
+                    <div className="small muted">
+                      {/* The roll's own grams only add something when spares or reservations make "available" differ. */}
+                      {f.spares > 0 || f.reserved > 0
+                        ? t('{left} of {size} on this roll · {price}/kg', { left: grams(f.remaining), size: grams(f.spoolWeight), price: money(f.costPerKg) })
+                        : t('{price}/kg', { price: money(f.costPerKg) })}
+                      {pace && (
+                        <>
+                          <br />
+                          {pace}
+                        </>
+                      )}
+                    </div>
+                  ) : undefined
+                }
+                actions={
+                  isAdmin ? (
+                    <>
+                      <button className="btn btn-sm" onClick={() => tool(f, 'weigh')}>
+                        <IconScale /> {t('Weigh')}
+                      </button>
+                      <button className="btn btn-sm" onClick={() => tool(f, 'use')}>
+                        {t('Log use')}
+                      </button>
+                      <button className="btn btn-sm btn-ghost" onClick={() => tool(f, 'details')} aria-label={t('Details of {spool}', { spool: `${f.colorName} ${f.material}` })}>
+                        {t('Details')}
+                      </button>
+                    </>
+                  ) : undefined
+                }
+              />
+            );
+          })}
         </div>
       )}
 
@@ -128,160 +270,17 @@ export function FilamentsPage() {
         />
       )}
 
-      {editing && (
-        <FilamentForm
-          filament={editing === 'new' ? null : editing}
-          onClose={() => setEditing(null)}
-          onSaved={() => {
-            setEditing(null);
-            list.reload();
-          }}
+      {open && (open.id === null || openSpool) && (
+        <SpoolTools
+          spool={openSpool}
+          tool={open.tool}
+          all={spools}
+          fromDetails={open.fromDetails}
+          onTool={(next) => setOpen(next && open.id !== null ? { id: open.id, tool: next, fromDetails: next !== 'details' } : null)}
+          onClose={() => setOpen(null)}
+          onSaved={() => list.reload()}
         />
       )}
     </>
-  );
-}
-
-function FilamentForm({ filament, onClose, onSaved }: { filament: Filament | null; onClose: () => void; onSaved: () => void }) {
-  const toast = useToast();
-  const [f, setF] = useState({
-    material: filament?.material ?? 'PLA',
-    brand: filament?.brand ?? '',
-    colorName: filament?.colorName ?? '',
-    colorHex: filament?.colorHex ?? '#E8590C',
-    spoolWeight: filament?.spoolWeight ?? 1000,
-    remaining: filament?.remaining ?? 1000,
-    costPerKg: filament?.costPerKg ?? 20,
-    density: filament?.density ?? 1.24,
-    diameter: filament?.diameter ?? 1.75,
-    notes: filament?.notes ?? '',
-    active: filament?.active ?? true,
-  });
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
-  const presetNames = MATERIAL_PRESETS.map((m) => m.name);
-
-  async function save(e?: FormEvent) {
-    e?.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      if (filament) await api(`/filaments/${filament.id}`, { method: 'PATCH', body: f });
-      else await api('/filaments', { body: f });
-      toast(filament ? t('Spool updated.') : t('Spool added.'));
-      onSaved();
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function remove() {
-    if (!filament || !confirm(t('Remove {spool}? Spools used by past prints are archived instead of deleted.', { spool: `${filament.colorName} ${filament.material}` })))
-      return;
-    try {
-      await api(`/filaments/${filament.id}`, { method: 'DELETE' });
-      toast(t('Spool removed.'));
-      onSaved();
-    } catch (err) {
-      setError(errorMessage(err));
-    }
-  }
-
-  return (
-    <Modal
-      title={filament ? t('Edit spool') : t('Add a spool')}
-      onClose={onClose}
-      footer={
-        <>
-          {filament && (
-            <button className="btn btn-danger left" onClick={remove} type="button">
-              {t('Remove')}
-            </button>
-          )}
-          <button className="btn" onClick={onClose} type="button">
-            {t('Cancel')}
-          </button>
-          <button className="btn btn-primary" onClick={() => save()} disabled={busy}>
-            {filament ? t('Save') : t('Add spool')}
-          </button>
-        </>
-      }
-    >
-      <form className="form-grid" onSubmit={save}>
-        <Field label={t('Material')}>
-          <select
-            value={presetNames.includes(f.material) ? f.material : '__custom'}
-            onChange={(e) => {
-              const preset = MATERIAL_PRESETS.find((m) => m.name === e.target.value);
-              if (preset) setF((x) => ({ ...x, material: preset.name, density: preset.density }));
-              else set('material', '');
-            }}
-          >
-            {MATERIAL_PRESETS.map((m) => (
-              <option key={m.name} value={m.name}>
-                {m.name}
-              </option>
-            ))}
-            <option value="__custom">{t('Other…')}</option>
-          </select>
-        </Field>
-        {!presetNames.includes(f.material) ? (
-          <Field label={t('Material name')}>
-            <input type="text" value={f.material} onChange={(e) => set('material', e.target.value)} placeholder={t('e.g. PLA Galaxy')} required />
-          </Field>
-        ) : (
-          <Field label={t('Brand')}>
-            <input type="text" value={f.brand} onChange={(e) => set('brand', e.target.value)} placeholder={t('e.g. Bambu, Polymaker')} />
-          </Field>
-        )}
-        <Field label={t('Colour name')}>
-          <input type="text" value={f.colorName} onChange={(e) => set('colorName', e.target.value)} placeholder={t('e.g. Jade White')} required />
-        </Field>
-        <Field label={t('Colour')}>
-          <div className="input-group">
-            <input type="color" value={f.colorHex} onChange={(e) => set('colorHex', e.target.value.toUpperCase())} />
-            <input type="text" className="mono" value={f.colorHex} onChange={(e) => set('colorHex', e.target.value)} maxLength={7} />
-          </div>
-        </Field>
-        <Field label={t('Spool size')} hint={t('Filament weight when new.')}>
-          <div className="input-group">
-            <input type="number" min={1} step={50} value={f.spoolWeight} onChange={(e) => set('spoolWeight', Number(e.target.value))} />
-            <span className="input-suffix">g</span>
-          </div>
-        </Field>
-        <Field label={t('Left on the spool')} hint={t('Updated automatically when prints finish.')}>
-          <div className="input-group">
-            <input type="number" min={0} step={10} value={f.remaining} onChange={(e) => set('remaining', Number(e.target.value))} />
-            <span className="input-suffix">g</span>
-          </div>
-        </Field>
-        <Field label={t('Price per kg')} hint={t('Used to price prints. Only you can see it.')}>
-          <div className="input-group">
-            <input type="number" min={0} step={0.5} value={f.costPerKg} onChange={(e) => set('costPerKg', Number(e.target.value))} />
-            <span className="input-suffix">{CURRENCY_SYMBOL}</span>
-          </div>
-        </Field>
-        <Field label={t('Density')} hint={t('g/cm³ (set from the material).')}>
-          <input type="number" min={0.5} max={3} step={0.01} value={f.density} onChange={(e) => set('density', Number(e.target.value))} />
-        </Field>
-        <Field label={t('Notes')} className="full">
-          <input type="text" value={f.notes} onChange={(e) => set('notes', e.target.value)} placeholder={t('e.g. in AMS slot 2, dry before use')} />
-        </Field>
-        {filament && !filament.active && (
-          <div className="full">
-            <Switch checked={f.active} onChange={(v) => set('active', v)} label={t('Available for new prints')} />
-          </div>
-        )}
-        {error && (
-          <div className="full">
-            <ErrorNote>{error}</ErrorNote>
-          </div>
-        )}
-        <button type="submit" hidden />
-      </form>
-    </Modal>
   );
 }

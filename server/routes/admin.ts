@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { db } from '../db.ts';
 import { currentUser, endAllSessions, hashPassword, me, requireAdmin, requireUser, toUser } from '../auth.ts';
 import { badRequest, bodyOf, bool, conflict, idParam, notFound, num, oneOf, optStr, str } from '../http.ts';
-import { getSettings, newInviteCode, publicSettings, saveSettings } from '../settings.ts';
+import { getSettings, publicSettings, saveSettings } from '../settings.ts';
 import { languageOf, lastEmailError, sendMail, testMail } from '../notify.ts';
 import { slicerStatus } from '../slicer/index.ts';
 import type { OwnerSettings, Settings, UserSummary } from '../../shared/types.ts';
@@ -61,11 +61,6 @@ settingsRouter.put('/', requireAdmin, (req, res) => {
     if (b[k] !== undefined) patch[k] = bool(b[k]);
   }
   saveSettings(patch);
-  res.json(ownerSettings());
-});
-
-settingsRouter.post('/invite', requireAdmin, (_req, res) => {
-  saveSettings({ inviteCode: newInviteCode() });
   res.json(ownerSettings());
 });
 

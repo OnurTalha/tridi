@@ -1,4 +1,3 @@
-import crypto from 'node:crypto';
 import { db } from './db.ts';
 import type { PublicSettings, Settings } from '../shared/types.ts';
 import { APP_NAME } from '../shared/presets.ts';
@@ -15,7 +14,6 @@ export const DEFAULT_SETTINGS: Settings = {
   minCharge: 0,
   roundTo: 0.5,
   wastePct: 5,
-  inviteCode: '',
   publicUrl: '',
   smtpHost: '',
   smtpPort: 465,
@@ -29,15 +27,6 @@ export const DEFAULT_SETTINGS: Settings = {
   slicerPath: '',
 };
 
-export function newInviteCode(): string {
-  // Short, readable, no ambiguous characters.
-  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const bytes = crypto.randomBytes(8);
-  let code = '';
-  for (const b of bytes) code += alphabet[b % alphabet.length];
-  return `${code.slice(0, 4)}-${code.slice(4)}`;
-}
-
 export function getSettings(): Settings {
   const rows = db.prepare('SELECT key, value FROM settings').all() as { key: string; value: string }[];
   const stored = new Map(rows.map((r) => [r.key, r.value]));
@@ -49,12 +38,7 @@ export function getSettings(): Settings {
     else if (typeof def === 'boolean') out[key] = raw === 'true' || raw === '1';
     else out[key] = raw;
   }
-  const settings = out as unknown as Settings;
-  if (!settings.inviteCode) {
-    settings.inviteCode = newInviteCode();
-    saveSettings({ inviteCode: settings.inviteCode });
-  }
-  return settings;
+  return out as unknown as Settings;
 }
 
 export function saveSettings(patch: Partial<Settings>): void {
