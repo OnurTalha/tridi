@@ -8,7 +8,8 @@
  *  - project:  Bambu project 3MF for the same printer → slice the project's own settings
  *              (with user overrides written into project_settings.config)
  *  - retarget: Bambu project 3MF for another printer, or with different materials →
- *              flattened machine + process + one filament preset per project filament
+ *              flattened machine + process (+ what the designer and the user changed) + one
+ *              filament preset per project filament
  */
 import { spawn, execFile } from 'node:child_process';
 import fs from 'node:fs';
@@ -16,6 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { analyzeModel } from '../analysis/index.ts';
+import { parseSliceInfo } from '../analysis/threemf.ts';
 import type { ProfileLibrary } from './profiles.ts';
 import { baseMaterial } from '../../shared/color.ts';
 import type { ModelAnalysis, ModelFormat, Printer, PrintSettings, SlicedInfo } from '../../shared/types.ts';
@@ -74,6 +76,10 @@ export function slicerVersion(bin: string, dataDir: string): Promise<string | nu
 
 export interface SliceInput {
   uploadId: string;
+  /** Set when the file can be replaced (the 3MF added to a MakerWorld print). */
+  fileId?: string;
+  /** Only these plates of a project count (1-based); all when missing. */
+  plates?: number[];
   format: ModelFormat;
   analysis: ModelAnalysis;
   printer: Pick<Printer, 'name' | 'model' | 'nozzle' | 'bedType'>;
@@ -93,7 +99,7 @@ export interface Plan {
   mode: 'model' | 'project' | 'retarget';
   machine: string | null;
   process: string | null;
-  overrides: Record<string, string> | null;
+  overrides: Record<string, unknown> | null;
   filaments: { preset: string; color: string }[];
   projectEdits: Record<string, string> | null;
 }
@@ -121,6 +127,31 @@ function readProjectSettings(file: string): Record<string, unknown> | null {
   } catch {
     return null;
   }
+}
+
+/** Process settings that belong to a printer or a preset rather than to the design. */
+const NOT_CARRIED = new Set(['name', 'inherits', 'from', 'print_settings_id', 'compatible_printers', 'compatible_printers_condition', 'print_extruder_id', 'print_extruder_variant', 'post_process']);
+
+/**
+ * What the designer changed from the standard process (brim, speeds, wall order…), for the process
+ * of another printer: Bambu Studio's "Transfer" when you switch a project's printer. The project
+ * lists the names; its first entry is the process, the others filaments and the machine.
+ */
+function designerChanges(project: Record<string, unknown>, base: Record<string, unknown>): Record<string, unknown> {
+  const list = project.different_settings_to_system;
+  const names = String((Array.isArray(list) ? list[0] : list) ?? '').split(';').map((s) => s.trim());
+  const out: Record<string, unknown> = {};
+  for (const name of names) {
+    const value = project[name];
+    if (!name || value === undefined || NOT_CARRIED.has(name)) continue;
+    // Printers with two nozzles have a value per nozzle; keep as many as this printer's process has.
+    const values = Array.isArray(value) ? value : [value];
+    const want = base[name];
+    if (values.length === 0) continue;
+    if (Array.isArray(want)) out[name] = (want.length ? want : [null]).map((_, i) => values[i] ?? values[0]);
+    else out[name] = Array.isArray(value) && want === undefined ? [values[0]] : values[0];
+  }
+  return out;
 }
 
 const arr = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : typeof v === 'string' ? v.split(';') : []);
@@ -172,21 +203,51 @@ export function planSlice(input: SliceInput, lib: ProfileLibrary, machine: strin
     const preset = spool ? lib.filamentFor(machine, spool.material, spool.brand) : lib.filamentFor(machine, types[i - 1] ?? 'PLA');
     if (preset) filaments.push({ preset, color: spool?.colorHex ?? colors[i - 1] ?? '#FFFFFF' });
   }
-  return { mode: 'retarget', machine, process: lib.processFor(machine, settings.layerHeight), overrides, filaments, projectEdits: null };
+  const process = lib.processFor(machine, settings.layerHeight);
+  const kept = process ? designerChanges(project, lib.flatten(process)) : {};
+  return { mode: 'retarget', machine, process, overrides: { ...kept, ...overrides }, filaments, projectEdits: null };
 }
 
 // ---------- running ----------
 
-/** Makes per-filament arrays in a Bambu project consistent (mismatched sizes crash the CLI's prime tower code). */
-function normaliseProject(cfg: Record<string, unknown>, colors: string[] | null): void {
+/**
+ * Makes per-filament arrays in a Bambu project consistent (mismatched sizes crash the CLI's prime tower code).
+ * `target`: the project is switched to a printer with this many nozzles, loaded with these colours.
+ */
+function normaliseProject(cfg: Record<string, unknown>, target: { nozzles: number; colors: string[] } | null): void {
+  const colors = target?.colors ?? null;
   const count = Math.max(arr(cfg.filament_settings_id).length, arr(cfg.filament_type).length, 1);
   const pad = (list: string[], fill: string) => Array.from({ length: count }, (_, i) => list[i] ?? list[list.length - 1] ?? fill);
   cfg.filament_colour = colors ? pad(colors, '#FFFFFF') : pad(arr(cfg.filament_colour), '#FFFFFF');
-  if (arr(cfg.filament_map).length !== count) cfg.filament_map = Array(count).fill('1');
-  if (arr(cfg.flush_volumes_matrix).length !== count * count) {
+  // Which nozzle prints each filament.
+  if (arr(cfg.filament_map).length !== count || target?.nozzles === 1) cfg.filament_map = Array(count).fill('1');
+  // One count × count block per nozzle.
+  const flush = arr(cfg.flush_volumes_matrix);
+  if (flush.length > 0 && flush.length % (count * count) === 0) {
+    if (target) cfg.flush_volumes_matrix = Array.from({ length: target.nozzles }, () => flush.slice(0, count * count)).flat();
+  } else {
     cfg.flush_volumes_matrix = Array.from({ length: count * count }, (_, i) => (Math.floor(i / count) === i % count ? '0' : '280'));
   }
   if (arr(cfg.flush_volumes_vector).length !== count * 2) cfg.flush_volumes_vector = Array(count * 2).fill('140');
+}
+
+/**
+ * A project can name scripts to run after slicing. Files come from anyone who signs up, so those
+ * never reach Bambu Studio, whether or not its command line would run them.
+ */
+function removeScripts(files: Record<string, Uint8Array>): void {
+  for (const [name, data] of Object.entries(files)) {
+    if (!/^metadata\/[^/]*\.config$/i.test(name)) continue;
+    const text = strFromU8(data);
+    if (!text.includes('post_process')) continue;
+    try {
+      const cfg = JSON.parse(text) as Record<string, unknown>;
+      delete cfg.post_process;
+      files[name] = strToU8(JSON.stringify(cfg, null, 4));
+    } catch {
+      files[name] = strToU8(text.replace(/^.*post_process.*$/gm, '')); // "; post_process = …" from other slicers
+    }
+  }
 }
 
 export interface SliceJob {
@@ -212,7 +273,9 @@ export function runSlicer(job: SliceJob): Promise<SlicedInfo> {
   // A private data dir keeps the CLI away from the desktop app's config and locks
   // (sharing it with a running Bambu Studio makes the CLI hang).
   fs.mkdirSync(dataDir, { recursive: true });
-  const args = ['--datadir', dataDir, '--debug', '1', '--slice', '0', '--outputdir', dir, '--export-3mf', 'out.gcode.3mf'];
+  // 0 slices every plate. With several picked, all are sliced and only the picked ones counted.
+  const plate = input.plates?.length === 1 ? input.plates[0] : 0;
+  const args = ['--datadir', dataDir, '--debug', '1', '--slice', String(plate), '--outputdir', dir, '--export-3mf', 'out.gcode.3mf'];
   if (p.machine && p.process) {
     fs.writeFileSync(path.join(dir, 'machine.json'), JSON.stringify(lib.flatten(p.machine)));
     fs.writeFileSync(path.join(dir, 'process.json'), JSON.stringify({ ...lib.flatten(p.process), ...p.overrides }));
@@ -226,12 +289,13 @@ export function runSlicer(job: SliceJob): Promise<SlicedInfo> {
   }
 
   let inputFile = original;
-  if (input.format === '3mf' && p.mode !== 'model') {
+  if (input.format === '3mf') {
     const files = unzipSync(fs.readFileSync(original));
+    removeScripts(files);
     const cfgRaw = files['Metadata/project_settings.config'];
-    if (cfgRaw) {
+    if (cfgRaw && p.mode !== 'model') {
       const cfg = JSON.parse(strFromU8(cfgRaw)) as Record<string, unknown>;
-      normaliseProject(cfg, p.mode === 'retarget' ? p.filaments.map((f) => f.color) : null);
+      normaliseProject(cfg, p.mode === 'retarget' ? { nozzles: Math.max(1, arr(lib.flatten(p.machine!).nozzle_diameter).length), colors: p.filaments.map((f) => f.color) } : null);
       if (p.projectEdits) Object.assign(cfg, p.projectEdits);
       files['Metadata/project_settings.config'] = strToU8(JSON.stringify(cfg, null, 4));
     }
@@ -240,20 +304,20 @@ export function runSlicer(job: SliceJob): Promise<SlicedInfo> {
   }
   if (p.mode === 'model') args.push('--arrange', '1');
 
-  const attempt = exec(bin, [...args, inputFile], dir, input.printer.model);
+  const attempt = exec(bin, [...args, inputFile], dir, input);
   // Plain 3MFs from other tools are sometimes rejected by Bambu Studio's parser; our own
   // preview STL of the same geometry is a safe fallback for time/filament numbers.
   if (p.mode === 'model' && input.format === '3mf' && fs.existsSync(previewStl)) {
     return attempt.catch((err: Error) => {
       if (!/can ?not be parsed|failed to load|parse/i.test(err.message)) throw err;
       console.warn('[slicer] original 3MF rejected, retrying with the preview mesh');
-      return exec(bin, [...args, previewStl], dir, input.printer.model);
+      return exec(bin, [...args, previewStl], dir, input);
     });
   }
   return attempt;
 }
 
-function exec(bin: string, args: string[], dir: string, printerModel: string): Promise<SlicedInfo> {
+function exec(bin: string, args: string[], dir: string, input: SliceInput): Promise<SlicedInfo> {
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
     let tail = '';
@@ -270,7 +334,7 @@ function exec(bin: string, args: string[], dir: string, printerModel: string): P
     child.on('close', (code, signal) => {
       clearTimeout(timer);
       try {
-        resolve(readResult(dir, printerModel));
+        resolve(readResult(dir, input));
       } catch (err) {
         if (signal === 'SIGKILL') return reject(new Error('Slicing took too long.'));
         const resultJson = readJson(path.join(dir, 'result.json'));
@@ -295,7 +359,8 @@ function readJson(file: string): Record<string, unknown> | null {
   }
 }
 
-export function readResult(dir: string, printerModel: string): SlicedInfo {
+export function readResult(dir: string, input: Pick<SliceInput, 'printer' | 'plates'>): SlicedInfo {
+  const { plates, printer } = input;
   const out = path.join(dir, 'out.gcode.3mf');
   if (!fs.existsSync(out)) throw new Error('The slicer produced no output.');
   const tmp = path.join(dir, 'analysis');
@@ -303,8 +368,18 @@ export function readResult(dir: string, printerModel: string): SlicedInfo {
   try {
     const a = analyzeModel(out, 'gcode.3mf', tmp);
     if (!a.sliced || !(a.sliced.timeS > 0)) throw new Error('The sliced file has no time estimate.');
-    return { ...a.sliced, printerModel };
+    const picked = plates && a.sliced.plates > 1 ? pickedPlates(out, plates) : a.sliced;
+    return { ...picked, printerModel: printer.model };
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+}
+
+/** Totals for some of the plates in a sliced file. */
+function pickedPlates(file: string, plates: number[]): SlicedInfo {
+  const name = 'Metadata/slice_info.config';
+  const raw = unzipSync(fs.readFileSync(file), { filter: (f) => f.name === name })[name];
+  const info = raw ? parseSliceInfo(strFromU8(raw), plates) : null;
+  if (!info || info.plates !== plates.length) throw new Error("The sliced file doesn't have the plates you picked.");
+  return info;
 }

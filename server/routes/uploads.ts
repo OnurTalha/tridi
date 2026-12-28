@@ -12,7 +12,7 @@ import { analyzeModel, detectFormat, extensionFor } from '../analysis/index.ts';
 import { uploadDir } from '../repo.ts';
 import { getMakerWorldModel, imageType, makerWorldAnalysis, parseMakerWorldLink, saveMakerWorldImage } from '../makerworld.ts';
 import { DRAFT_DAYS } from '../../shared/presets.ts';
-import type { DraftSummary, ModelAnalysis, ModelFormat, PrintDraft, PrintSettings, UploadInfo } from '../../shared/types.ts';
+import type { DraftSummary, MakerWorldPick, ModelAnalysis, ModelFormat, PrintDraft, PrintSettings, UploadInfo } from '../../shared/types.ts';
 
 export const uploadsRouter = Router();
 
@@ -207,19 +207,80 @@ uploadsRouter.post('/makerworld', requireUser, async (req, res) => {
 
 /** Another profile or other plates of the same MakerWorld model, for a draft. */
 uploadsRouter.put('/:id/makerworld', requireUser, async (req, res) => {
-  const row = ownUpload(String(req.params.id), res);
-  if (row.format !== 'makerworld') throw badRequest('This print is from a file, not a MakerWorld link.');
-  if (isSent(row.id)) throw new HttpError(409, 'This print was already sent.');
+  const { row, pick: current } = makerWorldDraft(req, res);
   const b = bodyOf(req);
-  const current = (JSON.parse(row.analysis) as ModelAnalysis).makerworld!;
   const model = await getMakerWorldModel(current.designId);
   const { analysis, image } = makerWorldAnalysis(model, num(b.profileId, 'Profile', { int: true }), platesOf(b.plates));
   if (analysis.makerworld!.profileId !== current.profileId) {
     fs.rmSync(thumbPath(row.id), { force: true });
+    fs.rmSync(addedPath(row.id), { force: true }); // an added 3MF is the other profile's
     if (image) await saveMakerWorldImage(image, thumbPath(row.id));
+  } else if (current.file) {
+    analysis.makerworld!.file = current.file;
   }
+  saveAnalysis(row, analysis, res);
+});
+
+/** Where the 3MF added to a MakerWorld print is kept: like an uploaded one, so it's sliced the same way. */
+const addedPath = (id: string) => path.join(uploadDir(id), `original${extensionFor('3mf')}`);
+
+function saveAnalysis(row: UploadRow, analysis: ModelAnalysis, res: Response): void {
   db.prepare('UPDATE uploads SET analysis = ?, draft_updated_at = ? WHERE id = ?').run(JSON.stringify(analysis), nowIso(), row.id);
   res.json(toUploadInfo(db.prepare('SELECT * FROM uploads WHERE id = ?').get(row.id) as unknown as UploadRow, me(res).id));
+}
+
+function makerWorldDraft(req: Request, res: Response): { row: UploadRow; analysis: ModelAnalysis; pick: MakerWorldPick } {
+  const row = ownUpload(String(req.params.id), res);
+  if (row.format !== 'makerworld') throw badRequest('This print is from a file, not a MakerWorld link.');
+  if (isSent(row.id)) throw new HttpError(409, 'This print was already sent.');
+  const analysis = JSON.parse(row.analysis) as ModelAnalysis;
+  return { row, analysis, pick: analysis.makerworld! };
+}
+
+/** Adds the profile's 3MF, so it's sliced for the picked printer. Raw file body: PUT …/makerworld/file?name=model.3mf */
+uploadsRouter.put('/:id/makerworld/file', requireUser, async (req, res) => {
+  const { row } = makerWorldDraft(req, res);
+  const name = path.basename(String(req.query.name ?? '')).slice(0, 200);
+  if (detectFormat(name) !== '3mf') throw badRequest('Add the .3mf file you downloaded from MakerWorld.');
+  const tmp = path.join(uploadDir(row.id), `added-${crypto.randomUUID()}`);
+  fs.mkdirSync(tmp);
+  try {
+    const file = path.join(tmp, 'file.3mf');
+    const size = await saveBody(req, file);
+    if (size === 0) throw badRequest('The file is empty.');
+    let added: ModelAnalysis;
+    try {
+      added = analyzeModel(file, '3mf', tmp);
+    } catch (err) {
+      if (err instanceof HttpError) throw err;
+      console.error('[upload] analysis failed:', err);
+      throw badRequest("Couldn't read this file. It may be damaged or in an unusual format.");
+    }
+    if (!added.project) throw badRequest("This 3MF has no print profile in it. Download the profile's 3MF from MakerWorld, not the model files.");
+
+    // Read again: the profile or plates may have changed while the file was on its way.
+    const { analysis, pick } = makerWorldDraft(req, res);
+    const plates = added.project.plates ?? 1;
+    if (Math.max(...pick.plates) > plates) {
+      throw badRequest(`This file has ${plates} of the profile's ${pick.plateCount} plates, so it's probably from another profile. Add the 3MF of “${pick.profileTitle}”.`);
+    }
+    if (!pick.filamentIds) {
+      const model = await getMakerWorldModel(pick.designId);
+      pick.filamentIds = makerWorldAnalysis(model, pick.profileId, pick.plates).analysis.makerworld!.filamentIds;
+    }
+    pick.file = { id: crypto.randomUUID().slice(0, 8), name, size, project: added.project, slots: added.slots };
+    fs.renameSync(file, addedPath(row.id));
+    saveAnalysis(row, analysis, res);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+uploadsRouter.delete('/:id/makerworld/file', requireUser, (req, res) => {
+  const { row, analysis, pick } = makerWorldDraft(req, res);
+  delete pick.file;
+  fs.rmSync(addedPath(row.id), { force: true });
+  saveAnalysis(row, analysis, res);
 });
 
 // ---------- drafts ----------

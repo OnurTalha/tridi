@@ -47,15 +47,17 @@ export function JobCard({ job, showUser, actions, highlight }: { job: Job; showU
               job.estimateSource === 'geometry'
                 ? t('Estimated from the model shape')
                 : job.estimateSource === 'makerworld'
-                  ? t("MakerWorld's numbers for this profile")
+                  ? job.approximate
+                    ? t("MakerWorld's numbers for the {printer}", { printer: job.makerworld?.printer ?? '' })
+                    : t("MakerWorld's numbers for this profile")
                   : t('Exact, from the slicer')
             }
           >
-            {job.estimateSource === 'geometry' ? '~' : ''}
+            {job.approximate ? '~' : ''}
             {duration(job.estTimeS)}
           </span>
           <span className="fig">
-            {job.estimateSource === 'geometry' ? '~' : ''}
+            {job.approximate ? '~' : ''}
             {grams(job.estGrams)}
           </span>
           <span className="fig price">{money(job.price)}</span>

@@ -27,11 +27,11 @@ export function errorMessage(err: unknown): string {
   return err instanceof Error ? tm(err.message) : t('Something went wrong.');
 }
 
-/** Uploads a model file as the raw request body, reporting progress 0..1. */
-export function uploadModel(file: File, onProgress: (fraction: number) => void) {
+/** Uploads a model file as the raw request body, reporting progress 0..1. `to`: somewhere other than a new upload. */
+export function uploadModel(file: File, onProgress: (fraction: number) => void, to = { method: 'POST', path: '/uploads' }) {
   const xhr = new XMLHttpRequest();
   const promise = new Promise<UploadInfo>((resolve, reject) => {
-    xhr.open('POST', `/api/uploads?name=${encodeURIComponent(file.name)}`);
+    xhr.open(to.method, `/api${to.path}?name=${encodeURIComponent(file.name)}`);
     xhr.setRequestHeader('Content-Type', 'application/octet-stream');
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress(e.loaded / e.total);

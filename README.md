@@ -13,7 +13,7 @@ Other people's prints only show as busy time: names and print titles are visible
 
 They can also see your **filament inventory**, including which spools are loaded in the AMS, and **live printer status**: progress, layer and time left. They get an **email** when their print starts, finishes, fails or is declined.
 
-**MakerWorld links** are the quickest way in. After pasting one, people pick the print profile, if the model has several, and which of its plates to print. Profiles made for your printer come first. The time and filament are MakerWorld's own numbers for that profile, so nobody has to download anything. When you print it, the Queue's **Open on MakerWorld** button opens the exact profile; print it from there with *Open in Bambu Studio*. Tridi only reads a model's public details. MakerWorld files need a login, so Tridi never downloads them.
+**MakerWorld links** are the quickest way in. After pasting one, people pick the print profile, if the model has several, and which of its plates to print. Profiles made for your printer come first. The time and filament are MakerWorld's own numbers for that profile, so nobody has to download anything. Those numbers are for the printer the profile was made for: when that isn't yours, they're marked as approximate, and people can add the profile's 3MF to have it sliced for your printer. When you print it, the Queue's **Open on MakerWorld** button opens the exact profile; print it from there with *Open in Bambu Studio*. Tridi only reads a model's public details. MakerWorld files need a login, so Tridi never downloads them itself.
 
 A print that's set up but not sent is **saved as a draft** automatically. People can leave and pick it up later from *New print*, *My prints* or the home page.
 
@@ -107,10 +107,10 @@ The printer never tells anyone how much filament is left on a spool without a Ba
 
 | What they send | Result |
 |---|---|
-| **MakerWorld link** | **MakerWorld's numbers** for the picked profile and plates, made by Bambu Studio for the printer the profile was made for. On another printer the time can differ a little. A profile made for a printer with a bigger build area (e.g. H2D) gets a warning. |
+| **MakerWorld link** | **MakerWorld's numbers** for the picked profile and plates, made by Bambu Studio for the printer the profile was made for. For another printer they're **approximate**, until the profile's 3MF is added and sliced: then **exact**, for the picked plates. A profile made for a printer with a bigger build area (e.g. H2D) gets a warning. |
 | **Sliced file:** `.gcode.3mf` (Bambu Studio / Orca: *Export plate sliced file*) or `.gcode` | **Exact.** Read from the file. |
 | **Model:** `.stl`, `.obj`, plain `.3mf`, with Bambu Studio installed | **Exact.** Sliced with your printer's stock profile, plate and the requested quality, infill, walls and supports. Usually takes a few seconds. |
-| **MakerWorld / Bambu project `.3mf`**, with Bambu Studio installed | **Exact.** Made for your printer: sliced with the designer's own settings. Made for another printer, or with different materials: re-targeted to your printer's profile. |
+| **MakerWorld / Bambu project `.3mf`**, with Bambu Studio installed | **Exact.** Made for your printer: sliced with the designer's own settings. Made for another printer, or with different materials: re-targeted to your printer's profile, keeping what the designer changed (speeds, wall order, brim…), like *Transfer* in Bambu Studio. |
 | **Any model**, without Bambu Studio | **Estimated** from the mesh shape (about ±25%) |
 
 The slicer runs in the background, one job at a time, and results are cached per configuration. It uses its own settings folder (`data/slicer-data`), so it never touches your Bambu Studio preferences and works while the app is open. Each sliced request keeps its output, so the Queue offers a ready-to-print file.

@@ -108,7 +108,7 @@ slicerRouter.put('/tasks/:key/result', requireWorker, async (req, res) => {
   }
   fs.renameSync(part, path.join(dir, 'out.gcode.3mf'));
   try {
-    finishTask(key, readResult(dir, input.printer.model));
+    finishTask(key, readResult(dir, input));
     console.log(`[slicer] ${key} sliced on the other computer`);
   } catch (err) {
     fs.rmSync(dir, { recursive: true, force: true });

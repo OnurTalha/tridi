@@ -18,7 +18,8 @@ import { dropSlice, finishSlice, sliceDir, startSlice } from './store.ts';
 import { enqueueRemote, forgetRemote, workerConfigured, workerOnline } from './remote.ts';
 import type { SlicedInfo, SlicerStatus, SliceStatus } from '../../shared/types.ts';
 
-const PLAN_VERSION = 1;
+/** Raise when the same print would be sliced differently, so earlier results aren't used. */
+const PLAN_VERSION = 2;
 const SLICER_DATA = path.join(DATA_DIR, 'slicer-data');
 
 // ---------- Bambu Studio on this computer ----------
@@ -48,6 +49,9 @@ function library(): ProfileLibrary | null {
   slicerStatus();
   return status?.root ? loadProfiles(status.root) : null;
 }
+
+/** Whether anything can be sliced: Bambu Studio is here or on another computer (which may be off right now). */
+export const slicingAvailable = () => getSettings().slicerEnabled && (workerConfigured() || slicerStatus().available);
 
 // ---------- lookup ----------
 
@@ -91,6 +95,8 @@ function remoteSlice(input: SliceInput): SliceLookup | null {
     v: PLAN_VERSION,
     remote: true,
     upload: input.uploadId,
+    file: input.fileId,
+    plates: input.plates,
     printer: [printer.model, printer.nozzle, printer.bedType],
     settings: input.settings,
     spools: [...input.spools].map(([slot, s]) => [slot, s && [s.material, s.brand]]),
@@ -125,6 +131,8 @@ function localSlice(input: SliceInput): SliceLookup {
   const key = hash({
     v: PLAN_VERSION,
     upload: input.uploadId,
+    file: input.fileId,
+    plates: input.plates,
     printer: input.printer.model,
     nozzle: input.printer.nozzle,
     plan: { ...p, filaments: p.filaments.map((f) => f.preset) },

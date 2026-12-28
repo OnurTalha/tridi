@@ -13,7 +13,7 @@ import type { SliceInput } from './engine.ts';
 import type { SlicedInfo, SlicerWorkerStatus } from '../../shared/types.ts';
 
 /** Raise when the messages between server and helper change; an older helper is asked to update. */
-export const WORKER_PROTOCOL = 1;
+export const WORKER_PROTOCOL = 2;
 /** How long the helper's question for work is held open. Below the 100 s that proxies like Cloudflare allow. */
 const HOLD_MS = 20_000;
 /** No sign of life for this long: it's off or asleep. It reports at least every 20 s. */
