@@ -107,7 +107,7 @@ The printer never tells anyone how much filament is left on a spool without a Ba
 
 | What they send | Result |
 |---|---|
-| **MakerWorld link** | **MakerWorld's numbers** for the picked profile and plates, for the picked printer. If MakerWorld has none for it, the numbers of the printer the profile was made for, marked as **approximate**. A profile made for a printer with a bigger build area (e.g. H2D) gets a warning. |
+| **MakerWorld link** | **MakerWorld's numbers** for the picked profile and plates, for the picked printer. If MakerWorld has none for it, the numbers of the printer the profile was made for, marked as **approximate**. MakerWorld uses the designer's settings; if you slice with others, put Bambu Studio's time and filament on the print with *Correct time* in the Queue. A profile made for a printer with a bigger build area (e.g. H2D) gets a warning. |
 | **Sliced file:** `.gcode.3mf` (Bambu Studio / Orca: *Export plate sliced file*) or `.gcode` | **Exact.** Read from the file. |
 | **Model:** `.stl`, `.obj`, plain `.3mf`, with Bambu Studio installed | **Exact.** Sliced with your printer's stock profile, plate and the requested quality, infill, walls and supports. Usually takes a few seconds. |
 | **MakerWorld / Bambu project `.3mf`**, with Bambu Studio installed | **Exact.** Made for your printer: sliced with the designer's own settings. Made for another printer, or with different materials: re-targeted to your printer's profile, keeping what the designer changed (speeds, wall order, brim…), like *Transfer* in Bambu Studio. |

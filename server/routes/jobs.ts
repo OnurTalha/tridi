@@ -238,8 +238,26 @@ jobsRouter.patch('/:id', requireAdmin, (req, res) => {
     sets.push('printer_id = ?');
     values.push(printer.id);
   }
+  const grams = new Map<number, number>();
+  if (b.estimate !== undefined) {
+    // MakerWorld's numbers are for the designer's settings; the owner's Bambu Studio may print with others.
+    if (!job.makerworld) throw badRequest('Only the time and filament of MakerWorld prints can be corrected.');
+    if (job.status !== 'queued' && job.status !== 'printing') throw conflict('This print is not active.');
+    const e = (b.estimate && typeof b.estimate === 'object' ? b.estimate : {}) as Body;
+    const given = Array.isArray(e.filaments) ? (e.filaments as Body[]) : [];
+    for (const f of job.filaments) {
+      grams.set(f.slot, num(given.find((g) => Number(g?.slot) === f.slot)?.grams, 'Filament', { min: 0, max: 100_000 }));
+    }
+    const total = [...grams.values()].reduce((s, g) => s + g, 0);
+    if (total <= 0) throw badRequest('Enter how much filament the print uses.');
+    sets.push('est_time_s = ?', 'est_grams = ?', "estimate_source = 'owner'");
+    values.push(Math.round(num(e.timeS, 'Print time', { min: 60, max: 1000 * 3600 })), total);
+  }
   if (sets.length) {
-    db.prepare(`UPDATE jobs SET ${sets.join(', ')}, updated_at = ? WHERE id = ?`).run(...values, nowIso(), job.id);
+    tx(() => {
+      db.prepare(`UPDATE jobs SET ${sets.join(', ')}, updated_at = ? WHERE id = ?`).run(...values, nowIso(), job.id);
+      for (const [slot, g] of grams) db.prepare('UPDATE job_filaments SET grams = ? WHERE job_id = ? AND slot = ?').run(g, job.id, slot);
+    });
   }
   res.json(getJob(job.id));
 });

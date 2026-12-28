@@ -260,7 +260,7 @@ export function computeQuote(ctx: QuoteContext): Quote {
     });
   }
   if (mw) {
-    if (version) issues.push({ level: 'info', message: `Time and filament are MakerWorld's numbers for this profile on the ${version.printer}.` });
+    if (version) issues.push({ level: 'info', message: `Time and filament are MakerWorld's numbers for this profile on the ${version.printer}. The printer's owner may correct them before printing.` });
     else if (!approximate) issues.push({ level: 'info', message: "Time and filament are MakerWorld's numbers for this profile." });
     const bed = mw.printer ? BAMBU_BEDS[modelKey(mw.printer)] : undefined;
     // MakerWorld only has numbers for printers it fits on.

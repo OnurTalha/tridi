@@ -50,7 +50,9 @@ export function JobCard({ job, showUser, actions, highlight }: { job: Job; showU
                   ? job.approximate
                     ? t("MakerWorld's numbers for the {printer}", { printer: job.makerworld?.printer ?? '' })
                     : t("MakerWorld's numbers for this profile")
-                  : t('Exact, from the slicer')
+                  : job.estimateSource === 'owner'
+                    ? t('Checked by the owner in Bambu Studio')
+                    : t('Exact, from the slicer')
             }
           >
             {job.approximate ? '~' : ''}
