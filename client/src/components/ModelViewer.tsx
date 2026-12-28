@@ -3,6 +3,8 @@ import { t } from '../lib/i18n.tsx';
 import { useTheme } from '../lib/theme.ts';
 import * as THREE from 'three';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+import type { ModelPart } from '../../../shared/types.ts';
+import type { PlateLayout } from '../../../shared/plates.ts';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 interface Props {
@@ -21,6 +23,9 @@ interface Props {
   /** Moves the picture right and down by these fractions of the view, e.g. to leave room for a card over a corner. */
   shift?: [number, number];
   plate?: { x: number; y: number };
+  /** When the model needs several plates: where they are, and where the parts go. */
+  layout?: PlateLayout | null;
+  parts?: ModelPart[];
   /** Filled with a function that returns a PNG data URL of the current view. */
   captureRef?: MutableRefObject<(() => string | null) | null>;
   /** Called each time a model has loaded and is on screen. */
@@ -35,7 +40,8 @@ interface Stage {
   material: THREE.MeshStandardMaterial;
   mesh: THREE.Mesh | null;
   plate: THREE.Group | null;
-  modelHeight: number;
+  /** The model's points as loaded, before it's moved to the middle or onto its plates. */
+  original: Float32Array | null;
   /** Fits the canvas and camera to the viewer's size (and the current shift). */
   resize: () => void;
 }
@@ -86,12 +92,66 @@ function disposeGroup(g: THREE.Object3D) {
   });
 }
 
-export function ModelViewer({ url, geometry, color, plate, captureRef, onReady, autoRotate = false, zoom = true, fit = 1.05, aim = 0.5, shift }: Props) {
+export function ModelViewer({ url, geometry, color, plate, captureRef, onReady, autoRotate = false, zoom = true, fit = 1.05, aim = 0.5, shift, layout, parts }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Stage | null>(null);
   const shiftRef = useRef(shift);
   shiftRef.current = shift;
+  const layoutKey = JSON.stringify([layout ?? null, layout && plate]);
+  const arranged = useRef(layoutKey);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  /** Puts the model on its plate or plates, with the middle of it all at the origin, and points the camera at it. */
+  const arrange = (stage: Stage) => {
+    if (!stage.mesh || !stage.original) return;
+    const geometry = stage.mesh.geometry;
+    const position = geometry.getAttribute('position') as THREE.BufferAttribute;
+    const pos = position.array as Float32Array;
+    pos.set(stage.original);
+    if (layout?.moves && parts) {
+      let v = 0;
+      parts.forEach((part, i) => {
+        const { x, y, turned } = layout.moves![i];
+        const cx = (part.min[0] + part.max[0]) / 2;
+        const cy = (part.min[1] + part.max[1]) / 2;
+        for (const end = v + part.triangles * 9; v < end; v += 3) {
+          const dx = pos[v] - cx;
+          const dy = pos[v + 1] - cy;
+          pos[v] = x + (turned ? -dy : dx);
+          pos[v + 1] = y + (turned ? dx : dy);
+          pos[v + 2] -= part.min[2];
+        }
+      });
+    }
+    position.needsUpdate = true;
+    if (layout) geometry.computeVertexNormals();
+    geometry.computeBoundingBox();
+    const model = geometry.boundingBox!;
+    const all = model.clone();
+    if (layout && plate) {
+      for (const p of layout.plates) {
+        all.expandByPoint(new THREE.Vector3(p.x - plate.x / 2, p.y - plate.y / 2, model.min.z));
+        all.expandByPoint(new THREE.Vector3(p.x + plate.x / 2, p.y + plate.y / 2, model.min.z));
+      }
+    }
+    const center = all.getCenter(new THREE.Vector3());
+    const size = all.getSize(new THREE.Vector3());
+    geometry.translate(-center.x, -center.y, -model.min.z);
+    geometry.computeBoundingSphere();
+    // The plates move with the model.
+    stage.plate?.position.set(layout ? -center.x : 0, layout ? -center.y : 0, 0);
+
+    const radius = Math.max(size.length() / 2, 10);
+    const dist = (radius / Math.sin(THREE.MathUtils.degToRad(stage.camera.fov / 2))) * (layout ? fit * 0.75 : fit); // plates are flat, so they fit from closer
+    const dir = new THREE.Vector3(0.55, -0.95, 0.6).normalize();
+    stage.controls.target.set(0, 0, size.z * aim);
+    stage.camera.position.copy(dir.multiplyScalar(dist).add(stage.controls.target));
+    stage.camera.near = dist / 200;
+    stage.camera.far = dist * 50;
+    stage.camera.updateProjectionMatrix();
+    stage.controls.update();
+  };
+  const arrangeRef = useRef(arrange);
+  arrangeRef.current = arrange;
   // Light or dark: the plate is redrawn in the new colours when it changes.
   const { scheme } = useTheme();
 
@@ -132,7 +192,7 @@ export function ModelViewer({ url, geometry, color, plate, captureRef, onReady, 
     });
 
     const material = new THREE.MeshStandardMaterial({ color: new THREE.Color(color), roughness: 0.55, metalness: 0.04 });
-    const stage: Stage = { renderer, scene, camera, controls, material, mesh: null, plate: null, modelHeight: 0, resize: () => {} };
+    const stage: Stage = { renderer, scene, camera, controls, material, mesh: null, plate: null, original: null, resize: () => {} };
     stageRef.current = stage;
 
     // Only draw while the viewer is on screen.
@@ -219,29 +279,14 @@ export function ModelViewer({ url, geometry, color, plate, captureRef, onReady, 
     loaded
       .then((geometry) => {
         if (cancelled) return;
-        geometry.computeBoundingBox();
-        const bb = geometry.boundingBox!;
-        const center = bb.getCenter(new THREE.Vector3());
-        geometry.translate(-center.x, -center.y, -bb.min.z);
-        const size = bb.getSize(new THREE.Vector3());
-
         if (stage.mesh) {
           stage.scene.remove(stage.mesh);
           if (stage.mesh.geometry !== geometry) stage.mesh.geometry.dispose();
         }
+        stage.original = (geometry.getAttribute('position').array as Float32Array).slice();
         stage.mesh = new THREE.Mesh(geometry, stage.material);
         stage.scene.add(stage.mesh);
-        stage.modelHeight = size.z;
-
-        const radius = Math.max(size.length() / 2, 10);
-        const dist = (radius / Math.sin(THREE.MathUtils.degToRad(stage.camera.fov / 2))) * fit;
-        const dir = new THREE.Vector3(0.55, -0.95, 0.6).normalize();
-        stage.controls.target.set(0, 0, size.z * aim);
-        stage.camera.position.copy(dir.multiplyScalar(dist).add(stage.controls.target));
-        stage.camera.near = dist / 200;
-        stage.camera.far = dist * 50;
-        stage.camera.updateProjectionMatrix();
-        stage.controls.update();
+        arrangeRef.current(stage); // the latest: the printer may have changed while it loaded
         setStatus('ready');
       })
       .catch(() => !cancelled && setStatus('error'));
@@ -266,16 +311,26 @@ export function ModelViewer({ url, geometry, color, plate, captureRef, onReady, 
 
   useEffect(() => {
     const stage = stageRef.current!;
+    const offset = stage.plate?.position.clone();
     if (stage.plate) {
       stage.scene.remove(stage.plate);
       disposeGroup(stage.plate);
       stage.plate = null;
     }
     if (plate) {
-      stage.plate = makePlate(plate.x, plate.y, hostRef.current!);
+      stage.plate = new THREE.Group();
+      for (const p of layout?.plates ?? [{ x: 0, y: 0 }]) {
+        const one = makePlate(plate.x, plate.y, hostRef.current!);
+        one.position.set(p.x, p.y, 0);
+        stage.plate.add(one);
+      }
       stage.scene.add(stage.plate);
     }
-  }, [plate?.x, plate?.y, scheme]); // eslint-disable-line react-hooks/exhaustive-deps
+    // Another printer can need other plates. A change of theme alone keeps the view as it is.
+    if (arranged.current !== layoutKey) arrange(stage);
+    else if (stage.plate && offset) stage.plate.position.copy(offset);
+    arranged.current = layoutKey;
+  }, [plate?.x, plate?.y, layoutKey, scheme]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="viewer" ref={hostRef}>

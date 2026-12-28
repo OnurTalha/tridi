@@ -8,6 +8,7 @@ import { autoPickFilaments } from '../lib/color.ts';
 import { pct, t, tm, tr } from '../lib/i18n.tsx';
 import { clock, decimal, duration, fileSize, grams, mm, money, relative, titleFromFilename } from '../lib/format.ts';
 import { ModelViewer } from '../components/ModelViewer.tsx';
+import { platesFor } from '../../../shared/plates.ts';
 import { availabilityText } from '../components/PrinterCard.tsx';
 import { DraftList, announceDraftsChanged, useDrafts } from '../components/DraftList.tsx';
 import { Badge, Empty, ErrorNote, Field, Issues, Loading, Meter, Modal, Segmented, Stepper, Swatch, Switch } from '../components/ui.tsx';
@@ -25,6 +26,7 @@ import type {
   Quote,
   QuoteRequest,
   UploadInfo,
+  ModelPart,
 } from '../../../shared/types.ts';
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'error';
@@ -42,6 +44,12 @@ function bestPrinter(list: PrinterWithAvailability[], colors: number): PrinterWi
 }
 
 /** Very rough grams from volume, only used to pre-pick spools with enough stock. */
+/** Size of the part that covers the most of a plate. */
+function largestPart(parts: ModelPart[]): [number, number, number] {
+  const sizes = parts.map((p) => p.max.map((v, i) => v - p.min[i]) as [number, number, number]);
+  return sizes.reduce((a, b) => (b[0] * b[1] > a[0] * a[1] ? b : a));
+}
+
 const roughGrams = (a: UploadInfo['analysis']) => (a.mesh ? (a.mesh.volume / 1000) * 1.24 * 0.45 : 0);
 
 export function NewPrintPage() {
@@ -478,6 +486,9 @@ export function NewPrintPage() {
   ).map((o) => ({ ...o, label: t(o.label), hint: `${decimal(o.value, 2)} mm` }));
   const infillOptions = INFILL_OPTIONS.map((o) => ({ ...o, label: t(o.label), hint: pct(o.value) }));
   const mesh = analysis!.mesh;
+  const layout = printer ? platesFor(mesh, printer.buildX, printer.buildY) : null;
+  // Across several plates the overall size says nothing; the largest part does.
+  const size = mesh && (layout ? largestPart(mesh.partList!) : mesh.size);
 
   return (
     <>
@@ -509,6 +520,8 @@ export function NewPrintPage() {
               url={`/api/uploads/${upload.id}/preview`}
               color={primaryHex}
               plate={printer ? { x: printer.buildX, y: printer.buildY } : undefined}
+              layout={layout}
+              parts={mesh?.partList}
               captureRef={captureRef}
               onReady={() => setViewerReadyFor(upload.id)}
             />
@@ -530,12 +543,18 @@ export function NewPrintPage() {
               <span className="fig-sm muted nowrap">{fileSize(upload.size)}</span>
             </div>
             <div className="facts">
-              {mesh && (
+              {size && (
                 <div className="fact">
-                  <div className="label">{t('Size (mm)')}</div>
+                  <div className="label">{layout ? t('Largest part (mm)') : t('Size (mm)')}</div>
                   <div className="value fig">
-                    {mm(mesh.size[0])} × {mm(mesh.size[1])} × {mm(mesh.size[2])}
+                    {mm(size[0])} × {mm(size[1])} × {mm(size[2])}
                   </div>
+                </div>
+              )}
+              {layout && (
+                <div className="fact">
+                  <div className="label">{t('Plates')}</div>
+                  <div className="value fig">{layout.plates.length}</div>
                 </div>
               )}
               {mesh && mesh.parts > 1 && (

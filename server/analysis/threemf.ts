@@ -2,6 +2,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { IDENTITY, compose, parseTransform, type Mat, type MeshBuilder } from './mesh.ts';
 import { parseGcodeMeta } from './gcode.ts';
 import { badRequest } from '../http.ts';
+import { plateCentre } from '../../shared/plates.ts';
 import type { ProjectInfo, SlicedInfo } from '../../shared/types.ts';
 
 interface ObjDef {
@@ -24,6 +25,8 @@ export interface ThreeMfResult {
   /** Filaments configured in the project (Bambu/Orca), by slot index. */
   projectFilaments: { slot: number; type?: string; color?: string }[];
   sliced: SlicedInfo | null;
+  /** Middle of each plate in the project, in the file's coordinates. */
+  plates: { x: number; y: number }[] | null;
   painted: boolean;
   thumbnail: Uint8Array | null;
 }
@@ -113,6 +116,22 @@ function parseModelSettings(xml: string): Map<string, ObjectSetting> {
   return out;
 }
 
+/** Which plate each build item is on ("object id:nth item of that object"), and how many plates there are. */
+function parsePlates(xml: string): { count: number; of: Map<string, number> } {
+  const of = new Map<string, number>();
+  let count = 0;
+  for (const [, body] of xml.matchAll(/<plate>([\s\S]*?)<\/plate>/g)) {
+    const key = (s: string, k: string) => s.match(new RegExp(`key="${k}"\\s+value="(\\d+)"`))?.[1];
+    const plate = Number(key(body, 'plater_id') ?? count + 1) - 1;
+    count = Math.max(count, plate + 1);
+    for (const [, inst] of body.matchAll(/<model_instance>([\s\S]*?)<\/model_instance>/g)) {
+      const object = key(inst, 'object_id');
+      if (object) of.set(`${object}:${key(inst, 'instance_id') ?? 0}`, plate);
+    }
+  }
+  return { count, of };
+}
+
 function parseSliceInfo(xml: string): SlicedInfo | null {
   const meta = (body: string, key: string) => {
     const m = body.match(new RegExp(`key="${key}"\\s+value="([^"]*)"`));
@@ -153,7 +172,7 @@ function asList(v: unknown): string[] {
   return [];
 }
 
-function parseProjectSettings(json: string): { project: ProjectInfo; filaments: ThreeMfResult['projectFilaments'] } | null {
+function parseProjectSettings(json: string): { project: ProjectInfo; filaments: ThreeMfResult['projectFilaments']; bed: [number, number] | null } | null {
   let cfg: Record<string, unknown>;
   try {
     cfg = JSON.parse(json);
@@ -180,7 +199,11 @@ function parseProjectSettings(json: string): { project: ProjectInfo; filaments: 
     color: /^#[0-9a-f]{6}/i.test(color) ? color.slice(0, 7) : undefined,
     type: types[i] || undefined,
   }));
-  return { project, filaments };
+  // The plate's corners, e.g. ["0x0", "256x0", "256x256", "0x256"].
+  const corners = asList(cfg.printable_area).map((c) => c.split('x').map(Number));
+  const span = (i: number) => Math.max(...corners.map((c) => c[i])) - Math.min(...corners.map((c) => c[i]));
+  const bed: [number, number] | null = corners.length >= 3 && span(0) > 0 && span(1) > 0 ? [span(0), span(1)] : null;
+  return { project, filaments, bed };
 }
 
 export function parse3mf(data: Uint8Array, mb: MeshBuilder): ThreeMfResult {
@@ -273,6 +296,9 @@ export function parse3mf(data: Uint8Array, mb: MeshBuilder): ThreeMfResult {
     }
   };
 
+  const filePlates = modelSettingsXml ? parsePlates(modelSettingsXml) : null;
+  const seen = new Map<string, number>(); // items so far per object, including ones that aren't printed
+
   const rootXml = text(rootPath) ?? '';
   const buildStart = rootXml.search(/<(?:[\w.-]+:)?build\b/);
   if (buildStart !== -1) {
@@ -280,11 +306,13 @@ export function parse3mf(data: Uint8Array, mb: MeshBuilder): ThreeMfResult {
     itemRe.lastIndex = buildStart;
     let m: RegExpExecArray | null;
     while ((m = itemRe.exec(rootXml))) {
-      if (attr(m[1], 'printable') === '0') continue;
       const objectId = attr(m[1], 'objectid');
       if (!objectId) continue;
+      const nth = seen.get(objectId) ?? 0;
+      seen.set(objectId, nth + 1);
+      if (attr(m[1], 'printable') === '0') continue;
       const setting = objectSettings.get(objectId);
-      mb.beginPart();
+      mb.beginPart(filePlates?.of.get(`${objectId}:${nth}`));
       emit(`${rootPath}#${objectId}`, parseTransform(attr(m[1], 'transform')) ?? IDENTITY, setting?.extruder ?? 1, 0, setting);
       mb.endPart();
     }
@@ -292,6 +320,9 @@ export function parse3mf(data: Uint8Array, mb: MeshBuilder): ThreeMfResult {
 
   const projectJson = text('Metadata/project_settings.config');
   const projectParsed = projectJson ? parseProjectSettings(projectJson) : null;
+
+  const bed = projectParsed?.bed;
+  const plates = filePlates?.count && bed ? Array.from({ length: filePlates.count }, (_, i) => plateCentre(i, filePlates.count, bed)) : null;
 
   const sliceXml = text('Metadata/slice_info.config');
   let sliced = sliceXml ? parseSliceInfo(sliceXml) : null;
@@ -326,6 +357,7 @@ export function parse3mf(data: Uint8Array, mb: MeshBuilder): ThreeMfResult {
     project: projectParsed?.project ?? null,
     projectFilaments: projectParsed?.filaments ?? [],
     sliced,
+    plates,
     painted: state.painted,
     thumbnail: thumbKey ? files[thumbKey] : null,
   };

@@ -1,3 +1,5 @@
+import type { ModelPart } from '../../shared/types.ts';
+
 /**
  * Accumulates triangles from any model format, computing volume, surface area and
  * bounding boxes on the fly, and can serialise everything to a binary STL for preview.
@@ -20,10 +22,18 @@ export class MeshBuilder {
   private partMin = [Infinity, Infinity, Infinity];
   private partMax = [-Infinity, -Infinity, -Infinity];
   private partTris = 0;
+  private partVolume = 0;
+  private partArea = 0;
+  private partPlate: number | undefined;
+  readonly partList: ModelPart[] = [];
   private meshSigned = 0;
   private meshSlot = 1;
 
-  beginPart(): void {
+  /** `plate`: which of the file's plates it's on, if the file says. */
+  beginPart(plate?: number): void {
+    this.partPlate = plate;
+    this.partVolume = this.volume;
+    this.partArea = this.area;
     this.partMin = [Infinity, Infinity, Infinity];
     this.partMax = [-Infinity, -Infinity, -Infinity];
     this.partTris = 0;
@@ -32,6 +42,14 @@ export class MeshBuilder {
   endPart(): void {
     if (this.partTris === 0) return;
     this.parts++;
+    this.partList.push({
+      triangles: this.partTris,
+      min: [this.partMin[0], this.partMin[1], this.partMin[2]],
+      max: [this.partMax[0], this.partMax[1], this.partMax[2]],
+      volume: this.volume - this.partVolume,
+      area: this.area - this.partArea,
+      plate: this.partPlate,
+    });
     for (let i = 0; i < 3; i++) {
       this.maxPartSize[i] = Math.max(this.maxPartSize[i], this.partMax[i] - this.partMin[i]);
     }

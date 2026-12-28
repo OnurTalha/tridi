@@ -603,6 +603,9 @@ export const TR: Record<string, string> = {
   'Draft not found.': 'Taslak bulunamadı.',
   'This print was already sent.': 'Bu baskı zaten gönderildi.',
   // quotes
+  "The parts don't fit on one plate together, so this is estimated as {n} plates, printed one after the other.":
+    'Parçalar tek plakaya birlikte sığmıyor; bu yüzden art arda basılacak {n} plaka olarak hesaplandı.',
+  'Largest part (mm)': 'En büyük parça (mm)',
   'Includes all {n} plates in this file.': 'Bu dosyadaki {n} plakanın tamamını içerir.',
   "Exact numbers: sliced with Bambu Studio using {printer}'s profile and your settings.":
     "Kesin rakamlar: {printer} profili ve senin ayarlarınla Bambu Studio'da dilimlendi.",
