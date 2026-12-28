@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { Badge, Notice, Swatch } from './ui.tsx';
 import { t, tr } from '../lib/i18n.tsx';
 import { duration, grams } from '../lib/format.ts';
+import { modelKey } from '../../../shared/printer-model.ts';
 import type { MakerWorldModel, MakerWorldPlate, MakerWorldProfile, Printer } from '../../../shared/types.ts';
 
 /** The MakerWorld model link in pasted text (the app's Share adds words around it), or null. */
@@ -17,8 +18,6 @@ export interface MakerWorldChoice {
   plates: number[];
 }
 
-/** "Bambu Lab A1" and "A1" are the same printer; "A1 mini" isn't. */
-const modelKey = (name: string) => name.toLowerCase().replace(/bambu\s*lab/g, '').replace(/[^a-z0-9]/g, '');
 export const madeFor = (profile: { printer: string | null }, printers: Pick<Printer, 'model'>[]) =>
   !!profile.printer && printers.some((p) => !!p.model && modelKey(p.model) === modelKey(profile.printer!));
 

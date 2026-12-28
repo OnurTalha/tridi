@@ -18,6 +18,7 @@ import type {
   PrinterStatus,
   PrintSettings,
 } from '../shared/types.ts';
+import { isOtherPrinter } from '../shared/printer-model.ts';
 
 type Row = Record<string, unknown>;
 const num = (v: unknown) => Number(v ?? 0);
@@ -153,7 +154,7 @@ export function listJobs(filter: JobFilter = {}, schedule: Schedule = computeSch
   }
   const rows = db
     .prepare(
-      `SELECT j.*, u.name AS user_name, p.name AS printer_name, up.filename, up.format,
+      `SELECT j.*, u.name AS user_name, p.name AS printer_name, p.model AS printer_model, up.filename, up.format,
               CASE WHEN up.format = 'makerworld' THEN up.analysis END AS mw_analysis
        FROM jobs j
        JOIN users u ON u.id = j.user_id
@@ -188,6 +189,8 @@ export function listJobs(filter: JobFilter = {}, schedule: Schedule = computeSch
   return rows.map((r) => {
     const id = num(r.id);
     const uploadId = text(r.upload_id);
+    const estimateSource = (['sliced', 'slicer', 'makerworld'].includes(text(r.estimate_source)) ? text(r.estimate_source) : 'geometry') as EstimateSource;
+    const makerworld = r.mw_analysis ? ((JSON.parse(text(r.mw_analysis)) as ModelAnalysis).makerworld ?? null) : null;
     return {
       id,
       userId: num(r.user_id),
@@ -205,7 +208,8 @@ export function listJobs(filter: JobFilter = {}, schedule: Schedule = computeSch
       quantity: num(r.quantity),
       estTimeS: num(r.est_time_s),
       estGrams: num(r.est_grams),
-      estimateSource: (['sliced', 'slicer', 'makerworld'].includes(text(r.estimate_source)) ? text(r.estimate_source) : 'geometry') as EstimateSource,
+      estimateSource,
+      approximate: estimateSource === 'geometry' || (estimateSource === 'makerworld' && isOtherPrinter(makerworld?.printer, textOrNull(r.printer_model))),
       hasSlicedFile: !!r.slice_key && fs.existsSync(path.join(uploadDir(uploadId), 'slices', text(r.slice_key), 'out.gcode.3mf')),
       cost: JSON.parse(text(r.cost)) as CostBreakdown,
       price: num(r.price),
@@ -216,7 +220,7 @@ export function listJobs(filter: JobFilter = {}, schedule: Schedule = computeSch
       startedAt: textOrNull(r.started_at),
       finishedAt: textOrNull(r.finished_at),
       filaments: filamentsByJob.get(id) ?? [],
-      makerworld: r.mw_analysis ? ((JSON.parse(text(r.mw_analysis)) as ModelAnalysis).makerworld ?? null) : null,
+      makerworld,
       schedule: schedule.jobs.get(id) ?? null,
     } satisfies Job;
   });

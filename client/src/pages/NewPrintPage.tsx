@@ -13,6 +13,7 @@ import { availabilityText } from '../components/PrinterCard.tsx';
 import { DraftList, announceDraftsChanged, useDrafts } from '../components/DraftList.tsx';
 import { Badge, Empty, ErrorNote, Field, Issues, Loading, Meter, Modal, Segmented, Stepper, Swatch, Switch } from '../components/ui.tsx';
 import { IconCube, IconLink, IconUpload } from '../components/icons.tsx';
+import { MakerWorldFile } from '../components/MakerWorldFile.tsx';
 import { MakerWorldPicker, findMakerWorldLink, initialChoice, nothingToChoose, type MakerWorldChoice } from '../components/MakerWorldPicker.tsx';
 import { DEFAULT_PRINT_SETTINGS, DRAFT_DAYS, INFILL_OPTIONS, LAYER_HEIGHTS } from '../../../shared/presets.ts';
 import type {
@@ -489,6 +490,16 @@ export function NewPrintPage() {
   const layout = printer ? platesFor(mesh, printer.buildX, printer.buildY) : null;
   // Across several plates the overall size says nothing; the largest part does.
   const size = mesh && (layout ? largestPart(mesh.partList!) : mesh.size);
+  const slicing = quote?.slicing.status === 'queued' || quote?.slicing.status === 'running';
+  const estimate = !quote
+    ? '—'
+    : quote.approximate
+      ? slicing
+        ? t('Slicing…')
+        : t('Approximate')
+      : quote.source === 'makerworld'
+        ? t('From MakerWorld')
+        : t('Exact');
 
   return (
     <>
@@ -512,7 +523,12 @@ export function NewPrintPage() {
       <div className="new-layout">
         <div className="left">
           {mw ? (
-            <MakerWorldPanel upload={upload} pick={mw} colours={analysis!.slots.length} onChange={() => setChangingProfile(true)} />
+            <>
+              <MakerWorldPanel upload={upload} pick={mw} colours={analysis!.slots.length} estimate={estimate} onChange={() => setChangingProfile(true)} />
+              {printer && (mw.file || (quote?.approximate && quote.slicing.available)) && (
+                <MakerWorldFile key={upload.id} uploadId={upload.id} pick={mw} printerName={printer.name} onSaved={applyMakerWorldChange} />
+              )}
+            </>
           ) : (
             <>
           {analysis!.hasPreview ? (
@@ -570,11 +586,7 @@ export function NewPrintPage() {
               <div className="fact">
                 <div className="label">{t('Estimate')}</div>
                 <div className="value">
-                  {sliced || quote?.source === 'slicer'
-                    ? t('Exact')
-                    : quote?.slicing.status === 'queued' || quote?.slicing.status === 'running'
-                      ? t('Slicing…')
-                      : t('Approximate')}
+                  {estimate}
                 </div>
               </div>
             </div>
@@ -922,7 +934,19 @@ function MakerWorldStep({
 }
 
 /** Step 2, left column, for a print from MakerWorld: its picture, the picked profile and plates. */
-function MakerWorldPanel({ upload, pick, colours, onChange }: { upload: UploadInfo; pick: MakerWorldPick; colours: number; onChange: () => void }) {
+function MakerWorldPanel({
+  upload,
+  pick,
+  colours,
+  estimate,
+  onChange,
+}: {
+  upload: UploadInfo;
+  pick: MakerWorldPick;
+  colours: number;
+  estimate: string;
+  onChange: () => void;
+}) {
   const [broken, setBroken] = useState(false);
   return (
     <>
@@ -978,7 +1002,7 @@ function MakerWorldPanel({ upload, pick, colours, onChange }: { upload: UploadIn
           )}
           <div className="fact">
             <div className="label">{t('Estimate')}</div>
-            <div className="value">{t('From MakerWorld')}</div>
+            <div className="value">{estimate}</div>
           </div>
         </div>
       </div>
@@ -1155,15 +1179,17 @@ function QuoteSummary(props: {
   const multi = q.slots.length > 1;
   const slicing = q.slicing.status === 'queued' || q.slicing.status === 'running';
   const badge =
-    q.source === 'makerworld'
-      ? { tone: 'neutral' as const, text: t('From MakerWorld') }
-      : q.source === 'sliced'
-      ? { tone: 'done' as const, text: t('Exact (from your file)') }
-      : q.source === 'slicer'
-        ? { tone: 'done' as const, text: t('Exact (sliced by Bambu Studio)') }
-        : slicing
-          ? { tone: 'queued' as const, text: t('Calculating exact numbers…') }
-          : { tone: 'neutral' as const, text: t('Estimate') };
+    q.source === 'slicer'
+      ? { tone: 'done' as const, text: t('Exact (sliced by Bambu Studio)') }
+      : q.approximate && slicing
+        ? { tone: 'queued' as const, text: t('Calculating exact numbers…') }
+        : q.source === 'geometry'
+          ? { tone: 'neutral' as const, text: t('Estimate') }
+          : q.approximate
+            ? { tone: 'neutral' as const, text: t('Approximate') }
+            : q.source === 'makerworld'
+              ? { tone: 'neutral' as const, text: t('From MakerWorld') }
+              : { tone: 'done' as const, text: t('Exact (from your file)') };
 
   return (
     <section className="card summary stack-lg" style={{ opacity: props.stale ? 0.7 : 1, transition: 'opacity .15s' }}>

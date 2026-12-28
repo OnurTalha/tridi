@@ -12,6 +12,7 @@ import type {
   SlicedInfo,
 } from '../shared/types.ts';
 import { platesFor } from '../shared/plates.ts';
+import { isOtherPrinter, modelKey } from '../shared/printer-model.ts';
 
 // Tunables for the geometry-based estimate. These are rough on purpose; the per-printer
 // flow rate is the main calibration knob.
@@ -35,6 +36,12 @@ const BAMBU_BEDS: Record<string, [number, number, number]> = {
   x1e: [256, 256, 256],
   h2d: [350, 320, 325],
   h2s: [340, 320, 340],
+  h2c: [330, 320, 325],
+  h2dpro: [350, 320, 325],
+  h3c: [330, 320, 325],
+  a2l: [330, 320, 325],
+  x2d: [256, 256, 260],
+  p3c: [256, 256, 260],
 };
 
 export interface QuoteContext {
@@ -91,9 +98,16 @@ export function computeQuote(ctx: QuoteContext): Quote {
   let unitTimeS: number;
   let timeS: number;
   const fileSliced = analysis.sliced && analysis.sliced.timeS > 0 ? analysis.sliced : null;
-  const exact = fileSliced ?? ctx.slicerResult ?? null;
   const mw = analysis.makerworld ?? null;
-  const source: Quote['source'] = fileSliced ? (mw ? 'makerworld' : 'sliced') : exact ? 'slicer' : 'geometry';
+  // A MakerWorld profile, or a project saved with its slicing results, can be made for another printer.
+  // Those numbers only stand in until it's sliced for this one.
+  const madeForOther = !!fileSliced && isOtherPrinter(fileSliced.printerModel, printer.model);
+  const project = analysis.format === '3mf' || !!mw;
+  const standIn = !!mw || (project && madeForOther);
+  const exact = (standIn ? ctx.slicerResult : null) ?? fileSliced ?? ctx.slicerResult ?? null;
+  const source: Quote['source'] = !exact ? 'geometry' : exact === ctx.slicerResult ? 'slicer' : mw ? 'makerworld' : 'sliced';
+  const approximate = source === 'geometry' || (source !== 'slicer' && madeForOther);
+  const slicingNow = ctx.slicing.status === 'queued' || ctx.slicing.status === 'running';
 
   if (exact) {
     unitTimeS = exact.timeS;
@@ -112,7 +126,12 @@ export function computeQuote(ctx: QuoteContext): Quote {
       issues.push({ level: 'info', message: mw ? `Includes the ${exact.plates} plates you picked.` : `Includes all ${exact.plates} plates in this file.` });
     }
     if (source === 'slicer') {
-      issues.push({ level: 'info', message: `Exact numbers: sliced with Bambu Studio using ${printer.name}'s profile and your settings.` });
+      issues.push({
+        level: 'info',
+        message: mw
+          ? `Exact numbers: the 3MF you added was sliced with Bambu Studio for ${printer.name}.`
+          : `Exact numbers: sliced with Bambu Studio using ${printer.name}'s profile and your settings.`,
+      });
     }
   } else {
     const mesh = analysis.mesh;
@@ -169,8 +188,7 @@ export function computeQuote(ctx: QuoteContext): Quote {
       slots.push({ slot: s.slot, filamentId: f?.id ?? null, grams, meters: gramsToMeters(grams, f), cost: 0 });
     }
 
-    const pending = ctx.slicing.status === 'queued' || ctx.slicing.status === 'running';
-    if (!pending) {
+    if (!slicingNow) {
       issues.push({
         level: ctx.slicing.status === 'failed' ? 'warning' : 'info',
         message:
@@ -233,19 +251,25 @@ export function computeQuote(ctx: QuoteContext): Quote {
       });
     }
   }
-  const slicedFor = analysis.sliced?.printerModel;
-  const normModel = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (source === 'sliced' && slicedFor && printer.model && normModel(slicedFor) !== normModel(printer.model)) {
-    issues.push({ level: 'warning', message: `This file was sliced for a ${slicedFor}, not a ${printer.model}.` });
+  if (approximate && fileSliced && !slicingNow) {
+    if (project && ctx.slicing.status === 'failed') {
+      issues.push({ level: 'warning', message: `Bambu Studio couldn't slice the file for ${printer.name} (${ctx.slicing.message ?? 'unknown error'}).` });
+    } else if (mw?.file) {
+      issues.push({ level: 'info', message: "Bambu Studio can't be reached right now, so the 3MF you added isn't sliced yet." });
+    }
+    issues.push({
+      level: 'warning',
+      message: mw
+        ? `These are MakerWorld's numbers for the ${mw.printer}. On ${printer.name}, time, filament and price can be quite different.`
+        : project
+          ? `The numbers in this file are for a ${fileSliced.printerModel}. On ${printer.name}, time, filament and price can be quite different.`
+          : `This file was sliced for a ${fileSliced.printerModel}, not a ${printer.model}.`,
+    });
   }
   if (mw) {
-    if (mw.printer && printer.model && normModel(`Bambu Lab ${mw.printer}`) !== normModel(printer.model)) {
-      issues.push({ level: 'info', message: `Time and filament are MakerWorld's numbers for this profile, which was made for the ${mw.printer}. On ${printer.name} the time can differ a little.` });
-    } else {
-      issues.push({ level: 'info', message: "Time and filament are MakerWorld's numbers for this profile." });
-    }
-    const bed = mw.printer ? BAMBU_BEDS[normModel(mw.printer)] : undefined;
-    if (bed && (bed[0] > printer.buildX || bed[1] > printer.buildY || bed[2] > printer.buildZ)) {
+    if (source === 'makerworld' && !approximate) issues.push({ level: 'info', message: "Time and filament are MakerWorld's numbers for this profile." });
+    const bed = mw.printer ? BAMBU_BEDS[modelKey(mw.printer)] : undefined;
+    if (source !== 'slicer' && bed && (bed[0] > printer.buildX || bed[1] > printer.buildY || bed[2] > printer.buildZ)) {
       issues.push({ level: 'warning', message: `This profile was made for the ${mw.printer}, which has a bigger build area than ${printer.name}. The owner will check that it fits.` });
     }
     if (mw.needsPurchase) issues.push({ level: 'warning', message: 'This model has to be bought on MakerWorld before it can be printed.' });
@@ -280,6 +304,7 @@ export function computeQuote(ctx: QuoteContext): Quote {
 
   return {
     source,
+    approximate,
     slicing: ctx.slicing,
     timeS: Math.round(timeS),
     unitTimeS: Math.round(unitTimeS),

@@ -1,7 +1,8 @@
 // Print profiles from MakerWorld links. Tridi reads only a model's public details: title,
 // pictures, and each profile's plates with MakerWorld's print time and filament. The files
 // themselves need a MakerWorld login, so the owner opens the profile on MakerWorld (or in
-// Bambu Studio) to print it.
+// Bambu Studio) to print it. Someone who downloaded a profile's 3MF can add it to their print,
+// so it's sliced for the printer they picked.
 //
 // The data comes from MakerWorld's JSON API over node:https. MakerWorld sits behind Cloudflare,
 // which challenges Node's fetch() (it sends browser-style headers) but not a plain request.
@@ -9,7 +10,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import { HttpError, badRequest, notFound } from './http.ts';
-import type { MakerWorldFilament, MakerWorldModel, MakerWorldPick, MakerWorldPlate, MakerWorldProfile, ModelAnalysis } from '../shared/types.ts';
+import type { SliceInput } from './slicer/engine.ts';
+import type { MakerWorldFile, MakerWorldFilament, MakerWorldModel, MakerWorldPick, MakerWorldPlate, MakerWorldProfile, ModelAnalysis, SlicedInfo } from '../shared/types.ts';
 
 /** MakerWorld's address; tests point it at a local copy. */
 const BASE = (process.env.MAKERWORLD_URL || 'https://makerworld.com').replace(/\/+$/, '');
@@ -183,6 +185,7 @@ export function makerWorldAnalysis(model: MakerWorldModel, profileId: number, pl
   const plates = profile.plates.filter((p) => plateNumbers.includes(p.index));
   if (plates.length === 0) throw badRequest('Pick at least one plate.');
 
+  // Keyed by the filament's number in the project.
   const byId = new Map<number, { type: string; color: string; grams: number; meters: number }>();
   for (const plate of plates) {
     for (const f of plate.filaments) {
@@ -192,7 +195,8 @@ export function makerWorldAnalysis(model: MakerWorldModel, profileId: number, pl
       byId.set(f.id, cur);
     }
   }
-  let filaments = [...byId.entries()].sort((a, b) => a[0] - b[0]).map(([, f], i) => ({ slot: i + 1, ...f }));
+  const used = [...byId.entries()].sort((a, b) => a[0] - b[0]);
+  let filaments = used.map(([, f], i) => ({ slot: i + 1, ...f }));
   if (filaments.length === 0) {
     filaments = [{ slot: 1, type: 'PLA', color: '', grams: plates.reduce((s, p) => s + p.grams, 0), meters: 0 }];
   }
@@ -211,6 +215,7 @@ export function makerWorldAnalysis(model: MakerWorldModel, profileId: number, pl
     needsPurchase: model.needsPurchase,
     plateImages: plates.map((p) => p.imageUrl).filter((u): u is string => !!u),
     choices: model.profiles.length > 1 || profile.plates.length > 1,
+    filamentIds: used.length ? used.map(([id]) => id) : [1],
   };
   const analysis: ModelAnalysis = {
     format: 'makerworld',
@@ -235,6 +240,35 @@ export function makerWorldAnalysis(model: MakerWorldModel, profileId: number, pl
     makerworld: pick,
   };
   return { analysis, image: profile.imageUrl ?? model.imageUrl ?? plates[0].imageUrl };
+}
+
+// ---------- the profile's 3MF, added by the person ----------
+
+/** The added 3MF as something to slice: with the designer's settings, only the picked plates count. */
+export function addedFileInput(input: SliceInput, pick: MakerWorldPick, file: MakerWorldFile): SliceInput {
+  const { project } = file;
+  const ids = pick.filamentIds ?? [];
+  return {
+    ...input,
+    fileId: file.id,
+    format: '3mf',
+    analysis: { format: '3mf', mesh: null, sliced: null, project, slots: file.slots, painted: false, hasPreview: false, warnings: [] },
+    plates: pick.plates,
+    settings: {
+      layerHeight: project.layerHeight ?? input.settings.layerHeight,
+      infill: project.infill ?? input.settings.infill,
+      walls: project.walls ?? input.settings.walls,
+      supports: project.supports ?? input.settings.supports,
+    },
+    // The print's slots are numbered 1…n; the file has its own numbers, with filaments other plates use in between.
+    spools: new Map([...input.spools].map(([slot, spool]) => [ids[slot - 1] ?? slot, spool])),
+  };
+}
+
+/** The other way round, for the result. Filament the profile didn't list ends up in slot 0. */
+export function toPickedSlots(result: SlicedInfo, pick: MakerWorldPick): SlicedInfo {
+  const ids = pick.filamentIds ?? [];
+  return { ...result, filaments: result.filaments.map((f) => ({ ...f, slot: ids.indexOf(f.slot) + 1 })) };
 }
 
 /** Saves a MakerWorld picture (PNG, JPEG or WebP) as the print's thumbnail. False if it couldn't be fetched. */

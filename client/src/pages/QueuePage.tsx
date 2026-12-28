@@ -57,21 +57,19 @@ export function QueuePage() {
 
   const jobActions = (j: Job) => (
     <>
+      {j.hasSlicedFile && (
+        <a className="btn btn-sm" href={`/api/jobs/${j.id}/download?kind=sliced`} title={t("Sliced with this printer's profile and the requested settings")}>
+          <IconDownload /> {t('Ready-to-print file')}
+        </a>
+      )}
       {j.makerworld ? (
-        <a className="btn btn-sm" href={j.makerworld.url} target="_blank" rel="noreferrer" title={t('Print it from there with Open in Bambu Studio')}>
+        <a className={`btn btn-sm ${j.hasSlicedFile ? 'btn-ghost' : ''}`} href={j.makerworld.url} target="_blank" rel="noreferrer" title={t('Print it from there with Open in Bambu Studio')}>
           <IconLink /> {t('Open on MakerWorld')}
         </a>
       ) : (
-        <>
-          {j.hasSlicedFile && (
-            <a className="btn btn-sm" href={`/api/jobs/${j.id}/download?kind=sliced`} title={t("Sliced with this printer's profile and the requested settings")}>
-              <IconDownload /> {t('Ready-to-print file')}
-            </a>
-          )}
-          <a className={`btn btn-sm ${j.hasSlicedFile ? 'btn-ghost' : ''}`} href={`/api/jobs/${j.id}/download`}>
-            <IconDownload /> {j.hasSlicedFile ? t('Original') : t('Download')}
-          </a>
-        </>
+        <a className={`btn btn-sm ${j.hasSlicedFile ? 'btn-ghost' : ''}`} href={`/api/jobs/${j.id}/download`}>
+          <IconDownload /> {j.hasSlicedFile ? t('Original') : t('Download')}
+        </a>
       )}
       {j.status === 'queued' && (
         <>

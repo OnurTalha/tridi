@@ -16,7 +16,7 @@ import { findSlicer, planSlice, runSlicer, slicerVersion, type SliceTask } from 
 import { loadProfiles } from './profiles.ts';
 
 /** Must match remote.ts. */
-const PROTOCOL = 1;
+const PROTOCOL = 2;
 const ALIVE_EVERY_MS = 10_000;
 
 export interface WorkerConfig {
