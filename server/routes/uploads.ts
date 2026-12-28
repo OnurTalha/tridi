@@ -269,9 +269,24 @@ uploadsRouter.delete('/:id/draft', requireUser, (req, res) => {
   res.json({ ok: true });
 });
 
-uploadsRouter.get('/:id', requireUser, (req, res) => {
-  res.json(toUploadInfo(accessibleUpload(String(req.params.id), res), me(res).id));
+uploadsRouter.get('/:id', requireUser, async (req, res) => {
+  const row = accessibleUpload(String(req.params.id), res);
+  if (row.format === 'makerworld' && row.draft !== null) await addVersions(row);
+  res.json(toUploadInfo(row, me(res).id));
 });
+
+/** Drafts from before MakerWorld's numbers for other printers were read get them when they're opened. */
+async function addVersions(row: UploadRow): Promise<void> {
+  const pick = (JSON.parse(row.analysis) as ModelAnalysis).makerworld;
+  if (!pick || pick.versions) return;
+  try {
+    const { analysis } = makerWorldAnalysis(await getMakerWorldModel(pick.designId), pick.profileId, pick.plates);
+    row.analysis = JSON.stringify(analysis);
+    db.prepare('UPDATE uploads SET analysis = ? WHERE id = ? AND draft IS NOT NULL').run(row.analysis, row.id);
+  } catch (err) {
+    console.warn(`[makerworld] draft ${row.id}: ${(err as Error).message}`); // MakerWorld is away or the profile is gone: keep what's there
+  }
+}
 
 uploadsRouter.get('/:id/preview', requireUser, (req, res) => {
   const row = accessibleUpload(String(req.params.id), res);

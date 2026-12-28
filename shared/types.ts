@@ -435,6 +435,17 @@ export interface MakerWorldProfile {
   settings: { layerHeight: number | null; walls: number | null; infill: number | null };
   isDefault: boolean;
   prints: number;
+  /** The same plates as MakerWorld sliced them for other printers. */
+  versions: MakerWorldVersion[];
+}
+
+export interface MakerWorldVersion {
+  printer: string;
+  nozzle: number | null;
+  timeS: number;
+  grams: number;
+  /** Same plate numbers as the profile's own. */
+  plates: MakerWorldPlate[];
 }
 
 export interface MakerWorldModel {
@@ -469,6 +480,8 @@ export interface MakerWorldPick {
   plateImages: string[];
   /** For "Change profile": whether there's anything else to pick. */
   choices: boolean;
+  /** The picked plates' numbers for other printers. Missing in prints from before these were read. */
+  versions?: { printer: string; nozzle: number | null; sliced: SlicedInfo }[];
 }
 
 export interface UploadInfo {

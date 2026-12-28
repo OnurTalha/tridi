@@ -1,5 +1,6 @@
 // Print profiles from MakerWorld links. Tridi reads only a model's public details: title,
-// pictures, and each profile's plates with MakerWorld's print time and filament. The files
+// pictures, and each profile's plates with MakerWorld's print time and filament, both for the
+// printer it was made for and for the others MakerWorld sliced it for. The files
 // themselves need a MakerWorld login, so the owner opens the profile on MakerWorld (or in
 // Bambu Studio) to print it.
 //
@@ -9,7 +10,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import { HttpError, badRequest, notFound } from './http.ts';
-import type { MakerWorldFilament, MakerWorldModel, MakerWorldPick, MakerWorldPlate, MakerWorldProfile, ModelAnalysis } from '../shared/types.ts';
+import { modelKey } from '../shared/printer-model.ts';
+import type { MakerWorldFilament, MakerWorldModel, MakerWorldPick, MakerWorldPlate, MakerWorldProfile, MakerWorldVersion, ModelAnalysis, SlicedInfo } from '../shared/types.ts';
 
 /** MakerWorld's address; tests point it at a local copy. */
 const BASE = (process.env.MAKERWORLD_URL || 'https://makerworld.com').replace(/\/+$/, '');
@@ -103,13 +105,8 @@ function filament(v: unknown, i: number): MakerWorldFilament {
   return { id: Math.round(number(f.id)) || i + 1, type: text(f.type, 40) || 'PLA', color: hex(f.color), grams: number(f.usedG), meters: number(f.usedM) };
 }
 
-function profileFrom(v: unknown, defaultId: number): MakerWorldProfile | null {
-  const i = obj(v);
-  const id = Math.round(number(i.id));
-  if (!id || (i.status !== undefined && i.status !== 1)) return null;
-  const info = obj(obj(i.extention ?? i.extension).modelInfo);
-  const compat = obj(info.compatibility);
-  const project = obj(info.projectSettings);
+/** A sliced project's plates that have a print time. `v` holds the totals: the profile itself, or its version for another printer. */
+function platesFrom(v: Raw, info: Raw): MakerWorldPlate[] {
   let plates: MakerWorldPlate[] = arr(info.plates).map((pv, n) => {
     const p = obj(pv);
     return {
@@ -121,24 +118,55 @@ function profileFrom(v: unknown, defaultId: number): MakerWorldProfile | null {
       filaments: arr(p.filaments).map(filament),
     };
   });
-  const totals = arr(i.instanceFilaments).map(filament);
+  const totals = arr(v.instanceFilaments).map(filament);
   // Without plate details, the profile counts as one plate.
   if (plates.length === 0) {
-    plates = [{ index: 1, name: '', imageUrl: null, timeS: Math.round(number(i.prediction)), grams: number(i.weight), filaments: totals }];
+    plates = [{ index: 1, name: '', imageUrl: null, timeS: Math.round(number(v.prediction)), grams: number(v.weight), filaments: totals }];
   } else if (plates.length === 1 && plates[0].filaments.length === 0) {
     plates[0].filaments = totals;
   }
-  plates = plates.filter((p) => p.timeS > 0);
+  return plates.filter((p) => p.timeS > 0);
+}
+
+const totalsOf = (plates: MakerWorldPlate[]) => ({
+  timeS: plates.reduce((s, p) => s + p.timeS, 0),
+  grams: plates.reduce((s, p) => s + (p.grams || p.filaments.reduce((g, f) => g + f.grams, 0)), 0),
+});
+
+/** MakerWorld slices a profile for the other printers it works on too, each with its own time and filament. */
+function versionsFrom(extension: Raw, own: { printer: string | null; plates: MakerWorldPlate[] }): MakerWorldVersion[] {
+  const numbers = (plates: MakerWorldPlate[]) => plates.map((p) => p.index).join();
+  return arr(extension.otherCompatibilityModelInfo).flatMap((e) => {
+    const v = obj(e);
+    const info = obj(v.modelInfo);
+    const compat = obj(info.compatibility);
+    const printer = text(compat.devProductName, 40) || text(v.devProductName, 40);
+    const plates = platesFrom(v, info).map((p) => ({ ...p, imageUrl: null }));
+    // Arranged into other plates, the picked plate numbers would mean something else.
+    if (!printer || (own.printer && modelKey(printer) === modelKey(own.printer)) || numbers(plates) !== numbers(own.plates)) return [];
+    return [{ printer, nozzle: number(compat.nozzleDiameter) || null, ...totalsOf(plates), plates }];
+  });
+}
+
+function profileFrom(v: unknown, defaultId: number): MakerWorldProfile | null {
+  const i = obj(v);
+  const id = Math.round(number(i.id));
+  if (!id || (i.status !== undefined && i.status !== 1)) return null;
+  const extension = obj(i.extention ?? i.extension);
+  const info = obj(extension.modelInfo);
+  const compat = obj(info.compatibility);
+  const project = obj(info.projectSettings);
+  const plates = platesFrom(i, info);
   if (plates.length === 0) return null;
+  const printer = text(compat.devProductName, 40) || null;
   const pictures = arr(i.pictures).map((p) => link(obj(p).url));
   return {
     id,
     title: text(i.title, 200) || 'Print profile',
     imageUrl: link(i.cover) ?? pictures.find(Boolean) ?? plates[0].imageUrl,
-    printer: text(compat.devProductName, 40) || null,
+    printer,
     nozzle: number(compat.nozzleDiameter) || null,
-    timeS: plates.reduce((s, p) => s + p.timeS, 0),
-    grams: plates.reduce((s, p) => s + (p.grams || p.filaments.reduce((g, f) => g + f.grams, 0)), 0),
+    ...totalsOf(plates),
     plates,
     settings: {
       layerHeight: number(project.layerHeight) || null,
@@ -147,6 +175,7 @@ function profileFrom(v: unknown, defaultId: number): MakerWorldProfile | null {
     },
     isDefault: id === defaultId || i.isDefault === true,
     prints: Math.round(number(i.printCount)),
+    versions: versionsFrom(extension, { printer, plates }),
   };
 }
 
@@ -173,6 +202,20 @@ function normalize(raw: Raw, designId: number): MakerWorldModel {
 
 // ---------- a picked profile as an upload ----------
 
+/** Grams and metres per filament (by its number in the project) over some plates. */
+function usageOf(plates: MakerWorldPlate[]): Map<number, { type: string; color: string; grams: number; meters: number }> {
+  const byId = new Map<number, { type: string; color: string; grams: number; meters: number }>();
+  for (const plate of plates) {
+    for (const f of plate.filaments) {
+      const cur = byId.get(f.id) ?? { type: f.type, color: f.color, grams: 0, meters: 0 };
+      cur.grams += f.grams;
+      cur.meters += f.meters;
+      byId.set(f.id, cur);
+    }
+  }
+  return byId;
+}
+
 /**
  * The analysis for a picked profile and plates: MakerWorld's time and grams stand in for a sliced
  * file's, and its filaments (renumbered 1…n in project order) become the print's colours.
@@ -183,16 +226,8 @@ export function makerWorldAnalysis(model: MakerWorldModel, profileId: number, pl
   const plates = profile.plates.filter((p) => plateNumbers.includes(p.index));
   if (plates.length === 0) throw badRequest('Pick at least one plate.');
 
-  const byId = new Map<number, { type: string; color: string; grams: number; meters: number }>();
-  for (const plate of plates) {
-    for (const f of plate.filaments) {
-      const cur = byId.get(f.id) ?? { type: f.type, color: f.color, grams: 0, meters: 0 };
-      cur.grams += f.grams;
-      cur.meters += f.meters;
-      byId.set(f.id, cur);
-    }
-  }
-  let filaments = [...byId.entries()].sort((a, b) => a[0] - b[0]).map(([, f], i) => ({ slot: i + 1, ...f }));
+  const used = [...usageOf(plates)].sort((a, b) => a[0] - b[0]);
+  let filaments = used.map(([, f], i) => ({ slot: i + 1, ...f }));
   if (filaments.length === 0) {
     filaments = [{ slot: 1, type: 'PLA', color: '', grams: plates.reduce((s, p) => s + p.grams, 0), meters: 0 }];
   }
@@ -211,6 +246,20 @@ export function makerWorldAnalysis(model: MakerWorldModel, profileId: number, pl
     needsPurchase: model.needsPurchase,
     plateImages: plates.map((p) => p.imageUrl).filter((u): u is string => !!u),
     choices: model.profiles.length > 1 || profile.plates.length > 1,
+    versions: profile.versions.map((v) => {
+      const picked = v.plates.filter((p) => plateNumbers.includes(p.index));
+      const usage = [...usageOf(picked)];
+      const sliced: SlicedInfo = {
+        timeS: totalsOf(picked).timeS,
+        plates: picked.length,
+        printerModel: `Bambu Lab ${v.printer}`,
+        // The same colours as the profile's own. One it doesn't list there gets slot 0, which counts towards the first colour.
+        filaments: usage.length
+          ? usage.map(([id, f]) => ({ slot: used.findIndex(([own]) => own === id) + 1, type: f.type, grams: f.grams, meters: f.meters }))
+          : [{ slot: 1, grams: totalsOf(picked).grams }],
+      };
+      return { printer: v.printer, nozzle: v.nozzle, sliced };
+    }),
   };
   const analysis: ModelAnalysis = {
     format: 'makerworld',

@@ -875,6 +875,8 @@ export const TR: Record<string, string> = {
     'Bu dosyadaki rakamlar {made} için. {printer} üzerinde süre, filament ve fiyat epey farklı olabilir.',
   "Bambu Studio couldn't slice the file for {printer} ({error}).": 'Bambu Studio dosyayı {printer} için dilimleyemedi ({error}).',
   "MakerWorld's numbers for the {printer}": "MakerWorld'ün {printer} için değerleri",
+  "Time and filament are MakerWorld's numbers for this profile on the {printer}.": "Süre ve filament, bu profil için MakerWorld'ün {printer} değerleri.",
+  'on the {printer}': '({printer} için)',
   "Time and filament are MakerWorld's numbers for this profile.": "Süre ve filament, bu profil için MakerWorld'ün değerleri.",
   'This profile was made for the {printer}, which has a bigger build area than {name}. The owner will check that it fits.':
     'Bu profil, baskı alanı {name} yazıcısından büyük olan {printer} için hazırlanmış. Yazıcının sahibi sığıp sığmadığına bakacak.',
