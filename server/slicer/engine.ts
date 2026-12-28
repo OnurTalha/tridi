@@ -17,7 +17,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { analyzeModel } from '../analysis/index.ts';
-import { parseSliceInfo } from '../analysis/threemf.ts';
 import type { ProfileLibrary } from './profiles.ts';
 import { baseMaterial } from '../../shared/color.ts';
 import type { ModelAnalysis, ModelFormat, Printer, PrintSettings, SlicedInfo } from '../../shared/types.ts';
@@ -76,10 +75,6 @@ export function slicerVersion(bin: string, dataDir: string): Promise<string | nu
 
 export interface SliceInput {
   uploadId: string;
-  /** Set when the file can be replaced (the 3MF added to a MakerWorld print). */
-  fileId?: string;
-  /** Only these plates of a project count (1-based); all when missing. */
-  plates?: number[];
   format: ModelFormat;
   analysis: ModelAnalysis;
   printer: Pick<Printer, 'name' | 'model' | 'nozzle' | 'bedType'>;
@@ -273,9 +268,7 @@ export function runSlicer(job: SliceJob): Promise<SlicedInfo> {
   // A private data dir keeps the CLI away from the desktop app's config and locks
   // (sharing it with a running Bambu Studio makes the CLI hang).
   fs.mkdirSync(dataDir, { recursive: true });
-  // 0 slices every plate. With several picked, all are sliced and only the picked ones counted.
-  const plate = input.plates?.length === 1 ? input.plates[0] : 0;
-  const args = ['--datadir', dataDir, '--debug', '1', '--slice', String(plate), '--outputdir', dir, '--export-3mf', 'out.gcode.3mf'];
+  const args = ['--datadir', dataDir, '--debug', '1', '--slice', '0', '--outputdir', dir, '--export-3mf', 'out.gcode.3mf'];
   if (p.machine && p.process) {
     fs.writeFileSync(path.join(dir, 'machine.json'), JSON.stringify(lib.flatten(p.machine)));
     fs.writeFileSync(path.join(dir, 'process.json'), JSON.stringify({ ...lib.flatten(p.process), ...p.overrides }));
@@ -304,20 +297,20 @@ export function runSlicer(job: SliceJob): Promise<SlicedInfo> {
   }
   if (p.mode === 'model') args.push('--arrange', '1');
 
-  const attempt = exec(bin, [...args, inputFile], dir, input);
+  const attempt = exec(bin, [...args, inputFile], dir, input.printer.model);
   // Plain 3MFs from other tools are sometimes rejected by Bambu Studio's parser; our own
   // preview STL of the same geometry is a safe fallback for time/filament numbers.
   if (p.mode === 'model' && input.format === '3mf' && fs.existsSync(previewStl)) {
     return attempt.catch((err: Error) => {
       if (!/can ?not be parsed|failed to load|parse/i.test(err.message)) throw err;
       console.warn('[slicer] original 3MF rejected, retrying with the preview mesh');
-      return exec(bin, [...args, previewStl], dir, input);
+      return exec(bin, [...args, previewStl], dir, input.printer.model);
     });
   }
   return attempt;
 }
 
-function exec(bin: string, args: string[], dir: string, input: SliceInput): Promise<SlicedInfo> {
+function exec(bin: string, args: string[], dir: string, printerModel: string): Promise<SlicedInfo> {
   return new Promise((resolve, reject) => {
     const child = spawn(bin, args, { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] });
     let tail = '';
@@ -334,7 +327,7 @@ function exec(bin: string, args: string[], dir: string, input: SliceInput): Prom
     child.on('close', (code, signal) => {
       clearTimeout(timer);
       try {
-        resolve(readResult(dir, input));
+        resolve(readResult(dir, printerModel));
       } catch (err) {
         if (signal === 'SIGKILL') return reject(new Error('Slicing took too long.'));
         const resultJson = readJson(path.join(dir, 'result.json'));
@@ -359,8 +352,7 @@ function readJson(file: string): Record<string, unknown> | null {
   }
 }
 
-export function readResult(dir: string, input: Pick<SliceInput, 'printer' | 'plates'>): SlicedInfo {
-  const { plates, printer } = input;
+export function readResult(dir: string, printerModel: string): SlicedInfo {
   const out = path.join(dir, 'out.gcode.3mf');
   if (!fs.existsSync(out)) throw new Error('The slicer produced no output.');
   const tmp = path.join(dir, 'analysis');
@@ -368,18 +360,8 @@ export function readResult(dir: string, input: Pick<SliceInput, 'printer' | 'pla
   try {
     const a = analyzeModel(out, 'gcode.3mf', tmp);
     if (!a.sliced || !(a.sliced.timeS > 0)) throw new Error('The sliced file has no time estimate.');
-    const picked = plates && a.sliced.plates > 1 ? pickedPlates(out, plates) : a.sliced;
-    return { ...picked, printerModel: printer.model };
+    return { ...a.sliced, printerModel };
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
-}
-
-/** Totals for some of the plates in a sliced file. */
-function pickedPlates(file: string, plates: number[]): SlicedInfo {
-  const name = 'Metadata/slice_info.config';
-  const raw = unzipSync(fs.readFileSync(file), { filter: (f) => f.name === name })[name];
-  const info = raw ? parseSliceInfo(strFromU8(raw), plates) : null;
-  if (!info || info.plates !== plates.length) throw new Error("The sliced file doesn't have the plates you picked.");
-  return info;
 }

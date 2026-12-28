@@ -319,7 +319,7 @@ export interface PrintSettings {
   supports: boolean;
 }
 
-/** 'makerworld': a print profile picked from a MakerWorld link; its 3MF may have been added (MakerWorldPick.file). */
+/** 'makerworld': a print profile picked from a MakerWorld link; there's no file. */
 export type ModelFormat = 'stl' | 'obj' | '3mf' | 'gcode' | 'gcode.3mf' | 'makerworld';
 
 /** One object in the file, in the order its triangles appear in the preview. */
@@ -375,8 +375,6 @@ export interface ProjectInfo {
   infill?: number;
   walls?: number;
   supports?: boolean;
-  /** Plates in a Bambu Studio / Orca project. */
-  plates?: number;
 }
 
 export interface ModelSlot {
@@ -471,19 +469,6 @@ export interface MakerWorldPick {
   plateImages: string[];
   /** For "Change profile": whether there's anything else to pick. */
   choices: boolean;
-  /** Each slot's filament number in the profile's project. Missing in drafts from before files could be added. */
-  filamentIds?: number[];
-  /** The profile's 3MF, added so it can be sliced for the chosen printer. */
-  file?: MakerWorldFile;
-}
-
-export interface MakerWorldFile {
-  /** Changes with every added file, so an earlier one's slices aren't used. */
-  id: string;
-  name: string;
-  size: number;
-  project: ProjectInfo;
-  slots: ModelSlot[];
 }
 
 export interface UploadInfo {
@@ -569,8 +554,8 @@ export interface Quote {
   source: EstimateSource;
   /** Estimated from the shape, or made for another printer. */
   approximate: boolean;
-  /** Server-side slicing progress for this exact configuration. `available`: Bambu Studio is set up, here or on another computer. */
-  slicing: { status: SliceStatus; message: string | null; available: boolean };
+  /** Server-side slicing progress for this exact configuration. */
+  slicing: { status: SliceStatus; message: string | null };
   /** Total for all copies, including warm-up. */
   timeS: number;
   unitTimeS: number;

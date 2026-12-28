@@ -50,9 +50,6 @@ function library(): ProfileLibrary | null {
   return status?.root ? loadProfiles(status.root) : null;
 }
 
-/** Whether anything can be sliced: Bambu Studio is here or on another computer (which may be off right now). */
-export const slicingAvailable = () => getSettings().slicerEnabled && (workerConfigured() || slicerStatus().available);
-
 // ---------- lookup ----------
 
 export interface SliceLookup {
@@ -95,8 +92,6 @@ function remoteSlice(input: SliceInput): SliceLookup | null {
     v: PLAN_VERSION,
     remote: true,
     upload: input.uploadId,
-    file: input.fileId,
-    plates: input.plates,
     printer: [printer.model, printer.nozzle, printer.bedType],
     settings: input.settings,
     spools: [...input.spools].map(([slot, s]) => [slot, s && [s.material, s.brand]]),
@@ -131,8 +126,6 @@ function localSlice(input: SliceInput): SliceLookup {
   const key = hash({
     v: PLAN_VERSION,
     upload: input.uploadId,
-    file: input.fileId,
-    plates: input.plates,
     printer: input.printer.model,
     nozzle: input.printer.nozzle,
     plan: { ...p, filaments: p.filaments.map((f) => f.preset) },

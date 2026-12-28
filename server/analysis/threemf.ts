@@ -132,8 +132,7 @@ function parsePlates(xml: string): { count: number; of: Map<string, number> } {
   return { count, of };
 }
 
-/** Totals of the sliced plates in a slice_info.config; `only`: just these (1-based). */
-export function parseSliceInfo(xml: string, only?: number[]): SlicedInfo | null {
+function parseSliceInfo(xml: string): SlicedInfo | null {
   const meta = (body: string, key: string) => {
     const m = body.match(new RegExp(`key="${key}"\\s+value="([^"]*)"`));
     return m ? m[1] : undefined;
@@ -146,7 +145,6 @@ export function parseSliceInfo(xml: string, only?: number[]): SlicedInfo | null 
   while ((m = plateRe.exec(xml))) {
     const prediction = Number(meta(m[1], 'prediction') ?? 0);
     if (!(prediction > 0)) continue;
-    if (only && !only.includes(Number(meta(m[1], 'index')))) continue;
     plates++;
     timeS += prediction;
     const fRe = /<filament\b([^>]*)\/?>/g;
@@ -356,7 +354,7 @@ export function parse3mf(data: Uint8Array, mb: MeshBuilder): ThreeMfResult {
     [...byLower.entries()].find(([k]) => k.endsWith('.png'))?.[1];
 
   return {
-    project: projectParsed ? { ...projectParsed.project, plates: filePlates?.count || undefined } : null,
+    project: projectParsed?.project ?? null,
     projectFilaments: projectParsed?.filaments ?? [],
     sliced,
     plates,

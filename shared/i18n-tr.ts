@@ -874,21 +874,7 @@ export const TR: Record<string, string> = {
   'The numbers in this file are for a {made}. On {printer}, time, filament and price can be quite different.':
     'Bu dosyadaki rakamlar {made} için. {printer} üzerinde süre, filament ve fiyat epey farklı olabilir.',
   "Bambu Studio couldn't slice the file for {printer} ({error}).": 'Bambu Studio dosyayı {printer} için dilimleyemedi ({error}).',
-  "Bambu Studio can't be reached right now, so the 3MF you added isn't sliced yet.": "Bambu Studio'ya şu anda ulaşılamıyor, bu yüzden eklediğin 3MF henüz dilimlenmedi.",
-  'Exact numbers: the 3MF you added was sliced with Bambu Studio for {printer}.': 'Kesin rakamlar: eklediğin 3MF, Bambu Studio ile {printer} için dilimlendi.',
   "MakerWorld's numbers for the {printer}": "MakerWorld'ün {printer} için değerleri",
-  'Get exact numbers for {printer}': '{printer} için kesin rakamları al',
-  'Download the 3MF of this profile from MakerWorld and add it here. Bambu Studio then slices it for {printer}. The plates you picked stay the same.':
-    "Bu profilin 3MF dosyasını MakerWorld'den indirip buraya ekle. Bambu Studio dosyayı {printer} için dilimler. Seçtiğin plakalar aynı kalır.",
-  'Add the 3MF': '3MF dosyasını ekle',
-  'This file is sliced for {printer}.': 'Bu dosya {printer} için dilimlenir.',
-  'Reading the file…': 'Dosya okunuyor…',
-  'Add the .3mf file you downloaded from MakerWorld.': "MakerWorld'den indirdiğin .3mf dosyasını ekle.",
-  "This 3MF has no print profile in it. Download the profile's 3MF from MakerWorld, not the model files.":
-    "Bu 3MF dosyasında baskı profili yok. MakerWorld'den model dosyalarını değil, profilin 3MF dosyasını indir.",
-  "This file has {plates} of the profile's {count} plates, so it's probably from another profile. Add the 3MF of “{profile}”.":
-    'Bu dosyada profilin {count} plakasından {plates} tanesi var, yani büyük ihtimalle başka bir profile ait. “{profile}” profilinin 3MF dosyasını ekle.',
-  "The sliced file doesn't have the plates you picked.": 'Dilimlenen dosyada seçtiğin plakalar yok.',
   "Time and filament are MakerWorld's numbers for this profile.": "Süre ve filament, bu profil için MakerWorld'ün değerleri.",
   'This profile was made for the {printer}, which has a bigger build area than {name}. The owner will check that it fits.':
     'Bu profil, baskı alanı {name} yazıcısından büyük olan {printer} için hazırlanmış. Yazıcının sahibi sığıp sığmadığına bakacak.',
