@@ -6,8 +6,9 @@ import { useToast } from '../lib/toast.tsx';
 import { date, money } from '../lib/format.ts';
 import { t, tm, tr } from '../lib/i18n.tsx';
 import { Badge, ErrorNote, Field, Loading, Notice, Switch } from '../components/ui.tsx';
+import { SlicerWorker } from '../components/SlicerWorker.tsx';
 import { CURRENCY_SYMBOL } from '../../../shared/presets.ts';
-import type { OwnerSettings, UserSummary } from '../../../shared/types.ts';
+import type { OwnerSettings, SlicerWorkerStatus, UserSummary } from '../../../shared/types.ts';
 
 export function SettingsPage() {
   const { refresh } = useAuth();
@@ -15,6 +16,7 @@ export function SettingsPage() {
   const toast = useToast();
   const loaded = useApi<OwnerSettings>('/settings');
   const users = useApi<UserSummary[]>('/users');
+  const worker = useApi<SlicerWorkerStatus | null>('/slicer/worker', { poll: 5_000 });
   const [s, setS] = useState<OwnerSettings | null>(null);
   const [newPass, setNewPass] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -192,14 +194,19 @@ export function SettingsPage() {
           />
           <div className="stack" style={{ gap: 'var(--space-2)' }}>
             <Switch checked={s.slicerEnabled} onChange={(v) => set('slicerEnabled', v)} label={t('Slice uploads with Bambu Studio for exact time, filament and price')} />
-            <Notice tone={s.slicer.available ? 'info' : 'warning'} small>
-              {s.slicer.available
-                ? t('Using {slicer} at {path}.', { slicer: s.slicer.version ?? 'Bambu Studio', path: s.slicer.path ?? '' })
-                : tm(s.slicer.error ?? 'Bambu Studio was not found.')}
-            </Notice>
-            <Field label={t('Bambu Studio path (optional)')} hint={t('Leave empty to detect it automatically.')}>
-              <input type="text" className="mono" value={s.slicerPath} onChange={(e) => set('slicerPath', e.target.value)} placeholder="/Applications/BambuStudio.app/Contents/MacOS/BambuStudio" />
-            </Field>
+            {worker.data === null && (
+              <>
+                <Notice tone={s.slicer.available ? 'info' : 'warning'} small>
+                  {s.slicer.available
+                    ? t('Using {slicer} at {path}.', { slicer: s.slicer.version ?? 'Bambu Studio', path: s.slicer.path ?? '' })
+                    : tm(s.slicer.error ?? 'Bambu Studio was not found.')}
+                </Notice>
+                <Field label={t('Bambu Studio path (optional)')} hint={t('Leave empty to detect it automatically.')}>
+                  <input type="text" className="mono" value={s.slicerPath} onChange={(e) => set('slicerPath', e.target.value)} placeholder="/Applications/BambuStudio.app/Contents/MacOS/BambuStudio" />
+                </Field>
+              </>
+            )}
+            {s.slicerEnabled && worker.data !== undefined && <SlicerWorker worker={worker.data} reload={worker.reload} address={origin} />}
           </div>
         </section>
 

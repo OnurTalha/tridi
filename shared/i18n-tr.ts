@@ -521,6 +521,21 @@ export const TR: Record<string, string> = {
   'Bambu Studio path (optional)': 'Bambu Studio yolu (isteğe bağlı)',
   'Leave empty to detect it automatically.': 'Otomatik bulunması için boş bırak.',
   'Save settings': 'Ayarları kaydet',
+  'Bambu Studio can also run on another computer, such as your own Mac when Tridi is on a small server.':
+    "Bambu Studio başka bir bilgisayarda da çalışabilir; örneğin Tridi küçük bir sunucudaysa kendi Mac'inde.",
+  'Slicing on {name} with {slicer}.': '{name} üzerinde {slicer} ile dilimleniyor.',
+  "{name} isn't connected (last seen: {when}). New uploads get approximate numbers until it's back.":
+    '{name} bağlı değil (son görülme: {when}). Geri gelene kadar yeni yüklemelerde yaklaşık rakamlar gösterilir.',
+  "The other computer isn't connected yet. New uploads get approximate numbers until it is.":
+    'Diğer bilgisayar henüz bağlanmadı. Bağlanana kadar yeni yüklemelerde yaklaşık rakamlar gösterilir.',
+  "Run this on the computer with Bambu Studio, in Tridi's project folder. The code is shown only once.":
+    'Bunu Bambu Studio olan bilgisayarda, Tridi proje klasöründe çalıştır. Kod yalnızca bir kez gösterilir.',
+  'Command copied.': 'Komut kopyalandı.',
+  "Couldn't copy it. Select the text instead.": 'Kopyalanamadı. Bunun yerine metni seç.',
+  'Copy command': 'Komutu kopyala',
+  'Get a new command': 'Yeni komut al',
+  'Slice on another computer': 'Başka bir bilgisayarda dilimle',
+  'Stop slicing on the other computer?': 'Diğer bilgisayarda dilimleme durdurulsun mu?',
   'This link uses {host}, which only works on this computer. Set the app address in General (e.g. your network address) so the link works for others.':
     'Bu bağlantı {host} adresini kullanıyor; bu adres yalnızca bu bilgisayarda çalışır. Başkaları da açabilsin diye Genel bölümünden uygulama adresini (ör. ağ adresini) ayarla.',
   People: 'Kişiler',
@@ -636,6 +651,15 @@ export const TR: Record<string, string> = {
   'Please choose a printer.': 'Lütfen bir yazıcı seç.',
   'The link should start with http:// or https://': 'Bağlantı http:// ya da https:// ile başlamalı',
   // slicing
+  Protocol: 'Protokol',
+  Version: 'Sürüm',
+  Error: 'Hata',
+  'Slicing failed.': 'Dilimleme başarısız oldu.',
+  'Slicing was interrupted.': 'Dilimleme yarıda kesildi.',
+  'The sliced file is too big to send back.': 'Dilimlenen dosya geri gönderilemeyecek kadar büyük.',
+  'This print is no longer waiting to be sliced.': 'Bu baskı artık dilimlenmeyi beklemiyor.',
+  'This code no longer works. Create a new one in Settings.': "Bu kod artık geçerli değil. Ayarlar'dan yenisini oluştur.",
+  'The slicing helper is out of date. Run its setup again.': 'Dilimleme yardımcısı güncel değil. Kurulumunu yeniden çalıştır.',
   'No mesh to estimate from.': 'Tahmin için model yok.',
   'Could not start the slicer: {error}': 'Dilimleyici başlatılamadı: {error}',
   'Slicing took too long.': 'Dilimleme çok uzun sürdü.',

@@ -13,6 +13,7 @@ import { filamentsRouter } from './routes/filaments.ts';
 import { cleanupOrphanUploads, uploadsRouter } from './routes/uploads.ts';
 import { jobsRouter, quoteRouter } from './routes/jobs.ts';
 import { makerworldRouter } from './routes/makerworld.ts';
+import { slicerRouter } from './routes/slicer.ts';
 import { settingsRouter, usersRouter } from './routes/admin.ts';
 import { stopAllLinks, syncLinks } from './bambu.ts';
 import { startTracker } from './tracker.ts';
@@ -33,6 +34,7 @@ api.use('/uploads', uploadsRouter);
 api.use('/quote', quoteRouter);
 api.use('/makerworld', makerworldRouter);
 api.use('/jobs', jobsRouter);
+api.use('/slicer', slicerRouter);
 api.use('/settings', settingsRouter);
 api.use('/users', usersRouter);
 api.use((_req, res) => {
