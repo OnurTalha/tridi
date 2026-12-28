@@ -558,8 +558,9 @@ export interface QuoteIssue {
  * - slicer:   sliced on the server with Bambu Studio (exact)
  * - geometry: estimated from the model's shape
  * - makerworld: MakerWorld's own numbers for the picked print profile
+ * - owner: what the owner read in Bambu Studio, entered on a sent print
  */
-export type EstimateSource = 'sliced' | 'slicer' | 'geometry' | 'makerworld';
+export type EstimateSource = 'sliced' | 'slicer' | 'geometry' | 'makerworld' | 'owner';
 
 export type SliceStatus = 'none' | 'queued' | 'running' | 'done' | 'failed';
 

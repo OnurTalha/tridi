@@ -189,7 +189,7 @@ export function listJobs(filter: JobFilter = {}, schedule: Schedule = computeSch
   return rows.map((r) => {
     const id = num(r.id);
     const uploadId = text(r.upload_id);
-    const estimateSource = (['sliced', 'slicer', 'makerworld'].includes(text(r.estimate_source)) ? text(r.estimate_source) : 'geometry') as EstimateSource;
+    const estimateSource = (['sliced', 'slicer', 'makerworld', 'owner'].includes(text(r.estimate_source)) ? text(r.estimate_source) : 'geometry') as EstimateSource;
     const makerworld = r.mw_analysis ? ((JSON.parse(text(r.mw_analysis)) as ModelAnalysis).makerworld ?? null) : null;
     const model = text(r.printer_model);
     const forOther = isOtherPrinter(makerworld?.printer, model) && !versionFor(makerworld?.versions, { model, nozzle: num(r.printer_nozzle) });

@@ -4,6 +4,7 @@ import { useApi, useTick } from '../lib/useApi.ts';
 import { useToast } from '../lib/toast.tsx';
 import { JOB_STATUS, date, grams, money } from '../lib/format.ts';
 import { t } from '../lib/i18n.tsx';
+import { EstimateModal } from '../components/EstimateModal.tsx';
 import { JobCard } from '../components/JobCard.tsx';
 import { Badge, Empty, Field, Loading, Modal, Swatch } from '../components/ui.tsx';
 import { IconDownload, IconInfo, IconLink } from '../components/icons.tsx';
@@ -18,6 +19,7 @@ export function QueuePage() {
   const history = useApi<Job[]>(tab === 'history' ? '/jobs?scope=all&status=history&limit=300' : null);
   const printers = useApi<PrinterWithAvailability[]>('/printers', { poll: 20_000 });
   const [action, setAction] = useState<Action | null>(null);
+  const [correcting, setCorrecting] = useState<Job | null>(null);
   const [busy, setBusy] = useState(false);
   useTick();
 
@@ -27,10 +29,10 @@ export function QueuePage() {
     if (tab === 'history') history.reload();
   };
 
-  async function run(path: string, body: unknown, message: string) {
+  async function run(path: string, body: unknown, message: string, method: 'POST' | 'PATCH' = 'POST') {
     setBusy(true);
     try {
-      await api(path, { method: 'POST', body });
+      await api(path, { method, body });
       toast(message);
       reloadAll();
       return true;
@@ -58,9 +60,14 @@ export function QueuePage() {
   const jobActions = (j: Job) => (
     <>
       {j.makerworld ? (
-        <a className="btn btn-sm" href={j.makerworld.url} target="_blank" rel="noreferrer" title={t('Print it from there with Open in Bambu Studio')}>
-          <IconLink /> {t('Open on MakerWorld')}
-        </a>
+        <>
+          <a className="btn btn-sm" href={j.makerworld.url} target="_blank" rel="noreferrer" title={t('Print it from there with Open in Bambu Studio')}>
+            <IconLink /> {t('Open on MakerWorld')}
+          </a>
+          <button className="btn btn-sm" disabled={busy} onClick={() => setCorrecting(j)} title={t('Use the time and filament Bambu Studio shows')}>
+            {t('Correct time')}
+          </button>
+        </>
       ) : (
         <>
           {j.hasSlicedFile && (
@@ -187,6 +194,17 @@ export function QueuePage() {
         <Loading />
       ) : (
         <HistoryTable jobs={history.data ?? []} onPatch={patch} onRequeue={(j) => run(`/jobs/${j.id}/requeue`, {}, t('Back in the queue.'))} />
+      )}
+
+      {correcting && (
+        <EstimateModal
+          job={correcting}
+          busy={busy}
+          onClose={() => setCorrecting(null)}
+          onSave={async (estimate) => {
+            if (await run(`/jobs/${correcting.id}`, { estimate }, t('Time and filament updated.'), 'PATCH')) setCorrecting(null);
+          }}
+        />
       )}
 
       {action && (

@@ -317,6 +317,20 @@ export const TR: Record<string, string> = {
   "Slicing with your printer's settings for the exact time, filament and price. This usually takes a few seconds.":
     'Kesin süre, filament ve fiyat için yazıcının ayarlarıyla dilimleniyor. Genellikle birkaç saniye sürer.',
   'Print time': 'Baskı süresi',
+  'Correct time': 'Süreyi düzelt',
+  'Correct “{title}”': '“{title}” süresini düzelt',
+  'Use the time and filament Bambu Studio shows': "Bambu Studio'nun gösterdiği süreyi ve filamenti kullan",
+  "Enter what Bambu Studio shows after slicing. The queue and {name}'s page use these numbers. The price stays as agreed.":
+    "Bambu Studio'nun dilimledikten sonra gösterdiği değerleri gir. Sıra ve {name} kişisinin sayfası bu değerleri kullanır. Fiyat anlaşıldığı gibi kalır.",
+  'Enter the total for all {n} copies.': '{n} adedin toplamını gir.',
+  Hours: 'Saat',
+  Minutes: 'Dakika',
+  h: 'sa',
+  min: 'dk',
+  'Time and filament updated.': 'Süre ve filament güncellendi.',
+  'Checked by the owner in Bambu Studio': "Yazıcı sahibi Bambu Studio'da kontrol etti",
+  'Only the time and filament of MakerWorld prints can be corrected.': 'Yalnızca MakerWorld baskılarının süresi ve filamenti düzeltilebilir.',
+  'Enter how much filament the print uses.': 'Baskının ne kadar filament kullandığını gir.',
   '{time} per copy': 'adet başına {time}',
   'Ready around': 'Tahmini hazır olma',
   'starts {rel}': 'başlangıç {rel}',
@@ -875,7 +889,8 @@ export const TR: Record<string, string> = {
     'Bu dosyadaki rakamlar {made} için. {printer} üzerinde süre, filament ve fiyat epey farklı olabilir.',
   "Bambu Studio couldn't slice the file for {printer} ({error}).": 'Bambu Studio dosyayı {printer} için dilimleyemedi ({error}).',
   "MakerWorld's numbers for the {printer}": "MakerWorld'ün {printer} için değerleri",
-  "Time and filament are MakerWorld's numbers for this profile on the {printer}.": "Süre ve filament, bu profil için MakerWorld'ün {printer} değerleri.",
+  "Time and filament are MakerWorld's numbers for this profile on the {printer}. The printer's owner may correct them before printing.":
+    "Süre ve filament, bu profil için MakerWorld'ün {printer} değerleri. Yazıcının sahibi baskıdan önce bunları düzeltebilir.",
   'on the {printer}': '({printer} için)',
   "Time and filament are MakerWorld's numbers for this profile.": "Süre ve filament, bu profil için MakerWorld'ün değerleri.",
   'This profile was made for the {printer}, which has a bigger build area than {name}. The owner will check that it fits.':
