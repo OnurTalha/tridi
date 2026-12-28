@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { Badge, Notice, Swatch } from './ui.tsx';
 import { t, tr } from '../lib/i18n.tsx';
 import { duration, grams } from '../lib/format.ts';
-import { modelKey } from '../../../shared/printer-model.ts';
+import { modelKey, versionFor } from '../../../shared/printer-model.ts';
 import type { MakerWorldModel, MakerWorldPlate, MakerWorldProfile, Printer } from '../../../shared/types.ts';
 
 /** The MakerWorld model link in pasted text (the app's Share adds words around it), or null. */
@@ -24,14 +24,18 @@ export const madeFor = (profile: { printer: string | null }, printers: Pick<Prin
 /** The colours a profile or plate uses, once each. */
 const colorsOf = (plates: MakerWorldPlate[]) => [...new Set(plates.flatMap((p) => p.filaments.map((f) => f.color)).filter(Boolean))];
 
-/** Profiles for your printers first, then MakerWorld's default, then MakerWorld's order. */
-export function sortProfiles(model: MakerWorldModel, printers: Pick<Printer, 'model'>[]): MakerWorldProfile[] {
-  const rank = (p: MakerWorldProfile) => (madeFor(p, printers) ? 0 : 2) + (p.isDefault ? 0 : 1);
+/** MakerWorld's version of a profile for your printers, when the profile was made for another one. */
+const versionOf = (profile: MakerWorldProfile, printers: Pick<Printer, 'model' | 'nozzle'>[]) =>
+  madeFor(profile, printers) ? undefined : printers.map((p) => versionFor(profile.versions, p)).find(Boolean);
+
+/** Profiles made for your printers first, then ones with numbers for them; in each, MakerWorld's default first, then its order. */
+export function sortProfiles(model: MakerWorldModel, printers: Pick<Printer, 'model' | 'nozzle'>[]): MakerWorldProfile[] {
+  const rank = (p: MakerWorldProfile) => (madeFor(p, printers) ? 0 : versionOf(p, printers) ? 2 : 4) + (p.isDefault ? 0 : 1);
   return model.profiles.map((p, i) => ({ p, i })).sort((a, b) => rank(a.p) - rank(b.p) || a.i - b.i).map((x) => x.p);
 }
 
 /** What's picked at first: the given choice if it still exists, else the linked or best profile with all its plates. */
-export function initialChoice(model: MakerWorldModel, printers: Pick<Printer, 'model'>[], current?: MakerWorldChoice): MakerWorldChoice {
+export function initialChoice(model: MakerWorldModel, printers: Pick<Printer, 'model' | 'nozzle'>[], current?: MakerWorldChoice): MakerWorldChoice {
   const profiles = sortProfiles(model, printers);
   const profile = profiles.find((p) => p.id === (current?.profileId ?? model.linkedProfileId)) ?? profiles[0];
   const plates = (current?.plates ?? []).filter((n) => profile.plates.some((p) => p.index === n));
@@ -48,13 +52,14 @@ export function MakerWorldPicker({
   onChange,
 }: {
   model: MakerWorldModel;
-  printers: Pick<Printer, 'model'>[];
+  printers: Pick<Printer, 'model' | 'nozzle'>[];
   value: MakerWorldChoice;
   onChange: (choice: MakerWorldChoice) => void;
 }) {
   const profiles = useMemo(() => sortProfiles(model, printers), [model, printers]);
   const profile = profiles.find((p) => p.id === value.profileId) ?? profiles[0];
   const plates = value.plates;
+  const version = versionOf(profile, printers);
 
   const choose = (p: MakerWorldProfile) => onChange({ profileId: p.id, plates: p.plates.map((x) => x.index) });
   const toggle = (n: number) =>
@@ -71,39 +76,43 @@ export function MakerWorldPicker({
             </p>
           </div>
           <div className="option-list" role="radiogroup" aria-label={t('Print profile')}>
-            {profiles.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                role="radio"
-                aria-checked={p.id === profile.id}
-                className={`option-card mw-profile ${p.id === profile.id ? 'on' : ''}`}
-                onClick={() => choose(p)}
-              >
-                <span className="radio" />
-                <span className="mw-pic">{p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" /> : null}</span>
-                <span className="grow mw-profile-text">
-                  <b>{p.title}</b>
-                  <span className="mw-meta">
-                    {p.printer &&
-                      (madeFor(p, printers) ? (
-                        <Badge tone="done">{t('For your {printer}', { printer: p.printer })}</Badge>
-                      ) : (
-                        <span className="small muted">{t('Made for {printer}', { printer: p.printer })}</span>
-                      ))}
-                    <span className="small muted figs">
-                      {p.plates.length > 1 && `${t('{n} plates', { n: p.plates.length })} · `}
-                      {duration(p.timeS)} · {grams(p.grams)}
-                    </span>
-                    <span className="mw-swatches">
-                      {colorsOf(p.plates).map((c) => (
-                        <Swatch key={c} hex={c} size={14} />
-                      ))}
+            {profiles.map((p) => {
+              const v = versionOf(p, printers);
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={p.id === profile.id}
+                  className={`option-card mw-profile ${p.id === profile.id ? 'on' : ''}`}
+                  onClick={() => choose(p)}
+                >
+                  <span className="radio" />
+                  <span className="mw-pic">{p.imageUrl ? <img src={p.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" /> : null}</span>
+                  <span className="grow mw-profile-text">
+                    <b>{p.title}</b>
+                    <span className="mw-meta">
+                      {p.printer &&
+                        (madeFor(p, printers) ? (
+                          <Badge tone="done">{t('For your {printer}', { printer: p.printer })}</Badge>
+                        ) : (
+                          <span className="small muted">{t('Made for {printer}', { printer: p.printer })}</span>
+                        ))}
+                      <span className="small muted figs">
+                        {p.plates.length > 1 && `${t('{n} plates', { n: p.plates.length })} · `}
+                        {duration((v ?? p).timeS)} · {grams((v ?? p).grams)}
+                        {v && ` ${t('on the {printer}', { printer: v.printer })}`}
+                      </span>
+                      <span className="mw-swatches">
+                        {colorsOf(p.plates).map((c) => (
+                          <Swatch key={c} hex={c} size={14} />
+                        ))}
+                      </span>
                     </span>
                   </span>
-                </span>
-              </button>
-            ))}
+                </button>
+              );
+            })}
           </div>
         </section>
       )}
@@ -119,6 +128,7 @@ export function MakerWorldPicker({
           <div className="mw-plates">
             {profile.plates.map((p) => {
               const on = plates.includes(p.index);
+              const n = version?.plates.find((x) => x.index === p.index) ?? p;
               return (
                 <label key={p.index} className={`mw-plate ${on ? 'on' : ''}`}>
                   <input type="checkbox" checked={on} onChange={() => toggle(p.index)} />
@@ -126,7 +136,7 @@ export function MakerWorldPicker({
                   <span className="mw-plate-text">
                     <b>{p.name ? t('Plate {n}: {name}', { n: p.index, name: p.name }) : t('Plate {n}', { n: p.index })}</b>
                     <span className="small muted figs">
-                      {duration(p.timeS)} · {grams(p.grams || p.filaments.reduce((s, f) => s + f.grams, 0))}
+                      {duration(n.timeS)} · {grams(n.grams || n.filaments.reduce((s, f) => s + f.grams, 0))}
                     </span>
                     <span className="mw-swatches">
                       {colorsOf([p]).map((c) => (

@@ -18,7 +18,7 @@ import type {
   PrinterStatus,
   PrintSettings,
 } from '../shared/types.ts';
-import { isOtherPrinter } from '../shared/printer-model.ts';
+import { isOtherPrinter, versionFor } from '../shared/printer-model.ts';
 
 type Row = Record<string, unknown>;
 const num = (v: unknown) => Number(v ?? 0);
@@ -154,7 +154,7 @@ export function listJobs(filter: JobFilter = {}, schedule: Schedule = computeSch
   }
   const rows = db
     .prepare(
-      `SELECT j.*, u.name AS user_name, p.name AS printer_name, p.model AS printer_model, up.filename, up.format,
+      `SELECT j.*, u.name AS user_name, p.name AS printer_name, p.model AS printer_model, p.nozzle AS printer_nozzle, up.filename, up.format,
               CASE WHEN up.format = 'makerworld' THEN up.analysis END AS mw_analysis
        FROM jobs j
        JOIN users u ON u.id = j.user_id
@@ -191,6 +191,8 @@ export function listJobs(filter: JobFilter = {}, schedule: Schedule = computeSch
     const uploadId = text(r.upload_id);
     const estimateSource = (['sliced', 'slicer', 'makerworld'].includes(text(r.estimate_source)) ? text(r.estimate_source) : 'geometry') as EstimateSource;
     const makerworld = r.mw_analysis ? ((JSON.parse(text(r.mw_analysis)) as ModelAnalysis).makerworld ?? null) : null;
+    const model = text(r.printer_model);
+    const forOther = isOtherPrinter(makerworld?.printer, model) && !versionFor(makerworld?.versions, { model, nozzle: num(r.printer_nozzle) });
     return {
       id,
       userId: num(r.user_id),
@@ -209,7 +211,7 @@ export function listJobs(filter: JobFilter = {}, schedule: Schedule = computeSch
       estTimeS: num(r.est_time_s),
       estGrams: num(r.est_grams),
       estimateSource,
-      approximate: estimateSource === 'geometry' || (estimateSource === 'makerworld' && isOtherPrinter(makerworld?.printer, textOrNull(r.printer_model))),
+      approximate: estimateSource === 'geometry' || (estimateSource === 'makerworld' && forOther),
       hasSlicedFile: !!r.slice_key && fs.existsSync(path.join(uploadDir(uploadId), 'slices', text(r.slice_key), 'out.gcode.3mf')),
       cost: JSON.parse(text(r.cost)) as CostBreakdown,
       price: num(r.price),

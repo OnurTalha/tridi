@@ -13,7 +13,6 @@ import { availabilityText } from '../components/PrinterCard.tsx';
 import { DraftList, announceDraftsChanged, useDrafts } from '../components/DraftList.tsx';
 import { Badge, Empty, ErrorNote, Field, Issues, Loading, Meter, Modal, Segmented, Stepper, Swatch, Switch } from '../components/ui.tsx';
 import { IconCube, IconLink, IconUpload } from '../components/icons.tsx';
-import { MakerWorldFile } from '../components/MakerWorldFile.tsx';
 import { MakerWorldPicker, findMakerWorldLink, initialChoice, nothingToChoose, type MakerWorldChoice } from '../components/MakerWorldPicker.tsx';
 import { DEFAULT_PRINT_SETTINGS, DRAFT_DAYS, INFILL_OPTIONS, LAYER_HEIGHTS } from '../../../shared/presets.ts';
 import type {
@@ -523,12 +522,7 @@ export function NewPrintPage() {
       <div className="new-layout">
         <div className="left">
           {mw ? (
-            <>
-              <MakerWorldPanel upload={upload} pick={mw} colours={analysis!.slots.length} estimate={estimate} onChange={() => setChangingProfile(true)} />
-              {printer && (mw.file || (quote?.approximate && quote.slicing.available)) && (
-                <MakerWorldFile key={upload.id} uploadId={upload.id} pick={mw} printerName={printer.name} onSaved={applyMakerWorldChange} />
-              )}
-            </>
+            <MakerWorldPanel upload={upload} pick={mw} colours={analysis!.slots.length} estimate={estimate} onChange={() => setChangingProfile(true)} />
           ) : (
             <>
           {analysis!.hasPreview ? (

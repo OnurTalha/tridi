@@ -88,7 +88,7 @@ Keep the landing page on triditr.com and move the app to app.triditr.com, so sig
 
 - **Drafts:** an unsent print is saved automatically and can be continued later. *2026-11-11*
 - **Add spools from the AMS:** when the AMS holds spools that aren't in the inventory, the owner is asked whether to save each one. Bambu spools are recognised by their RFID tag; saved spools stay after they leave the AMS. *2026-11-12*
-- **MakerWorld profiles made for another printer:** their time and price are marked as approximate, and adding the profile's 3MF gets it sliced for the picked printer. *2026-12-28*
+- **MakerWorld profiles made for another printer:** people see MakerWorld's time and filament for the printer they pick. When it has none, the numbers are marked as approximate. *2026-12-28*
 - **Slicing on another computer:** when Tridi runs on a server, uploads are sliced by the Bambu Studio on the owner's own computer, so people see exact numbers. While it's off, they see an estimate. *2026-12-28*
 - **Several plates in the preview:** a file that needs more than one plate is shown plate by plate: as saved in a Bambu Studio project, or laid out by the app when the parts don't fit on one. The estimate counts each plate as its own print. *2026-12-28*
 - **Private queue:** the printer cards and schedule no longer show other people's names or print titles, only when the printer is busy. The owner still sees everything. *2026-12-28*

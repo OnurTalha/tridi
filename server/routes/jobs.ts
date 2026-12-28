@@ -8,9 +8,7 @@ import { getFilament, getJob, getPrinter, listJobs } from '../repo.ts';
 import { computeSchedule } from '../schedule.ts';
 import { computeQuote } from '../estimate.ts';
 import { getSettings } from '../settings.ts';
-import { sliceFor, slicedFilePath, slicingAvailable } from '../slicer/index.ts';
-import { addedFileInput, toPickedSlots } from '../makerworld.ts';
-import type { SliceInput } from '../slicer/engine.ts';
+import { sliceFor, slicedFilePath } from '../slicer/index.ts';
 import { cancelJob, completeJob, failJob, rejectJob, requeueJob, startJob } from '../jobs-service.ts';
 import { notifyRequested } from '../notify.ts';
 import { jobTag } from '../tracker.ts';
@@ -48,16 +46,14 @@ function quoteFor(b: Body, res: Response) {
     slotFilaments.set(slot.slot, id ? getFilament(id) : null);
   }
 
-  const input: SliceInput = {
+  const slice = sliceFor({
     uploadId: upload.id,
     format: upload.format,
     analysis: info.analysis,
     printer,
     settings,
     spools: new Map([...slotFilaments].map(([slot, f]) => [slot, f ? { material: f.material, brand: f.brand, colorHex: f.colorHex } : null])),
-  };
-  const pick = info.analysis.makerworld;
-  const slice = sliceFor(pick?.file ? addedFileInput(input, pick, pick.file) : input);
+  });
 
   const schedule = computeSchedule();
   const quote = computeQuote({
@@ -68,8 +64,8 @@ function quoteFor(b: Body, res: Response) {
     quantity,
     slotFilaments,
     app: getSettings(),
-    slicerResult: slice.result && pick?.file ? toPickedSlots(slice.result, pick) : slice.result,
-    slicing: { status: slice.status, message: slice.message, available: slicingAvailable() },
+    slicerResult: slice.result,
+    slicing: { status: slice.status, message: slice.message },
   });
   return { upload, info, printer, settings, quantity, slotFilaments, quote, sliceKey: slice.status === 'done' ? slice.key : null };
 }
@@ -108,7 +104,7 @@ jobsRouter.get('/:id', requireUser, (req, res) => {
 jobsRouter.get('/:id/download', requireUser, (req, res) => {
   const job = accessibleJob(idParam(req), res);
   const upload = accessibleUpload(job.uploadId, res);
-  if (upload.format === 'makerworld' && req.query.kind !== 'sliced') throw notFound("This print is from MakerWorld, so there's no file here. Open it on MakerWorld.");
+  if (upload.format === 'makerworld') throw notFound("This print is from MakerWorld, so there's no file here. Open it on MakerWorld.");
   const safeTitle = job.title.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) || 'print';
   if (req.query.kind === 'sliced') {
     const key = (db.prepare('SELECT slice_key FROM jobs WHERE id = ?').get(job.id) as { slice_key: string | null }).slice_key;

@@ -12,7 +12,7 @@ import type {
   SlicedInfo,
 } from '../shared/types.ts';
 import { platesFor } from '../shared/plates.ts';
-import { isOtherPrinter, modelKey } from '../shared/printer-model.ts';
+import { isOtherPrinter, modelKey, versionFor } from '../shared/printer-model.ts';
 
 // Tunables for the geometry-based estimate. These are rough on purpose; the per-printer
 // flow rate is the main calibration knob.
@@ -97,14 +97,14 @@ export function computeQuote(ctx: QuoteContext): Quote {
   const slots: QuoteSlot[] = [];
   let unitTimeS: number;
   let timeS: number;
-  const fileSliced = analysis.sliced && analysis.sliced.timeS > 0 ? analysis.sliced : null;
   const mw = analysis.makerworld ?? null;
-  // A MakerWorld profile, or a project saved with its slicing results, can be made for another printer.
-  // Those numbers only stand in until it's sliced for this one.
+  // MakerWorld has numbers for most of the printers a profile works on, not just the one it was made for.
+  const version = mw && isOtherPrinter(mw.printer, printer.model) ? versionFor(mw.versions, printer) : undefined;
+  const fileSliced = version?.sliced ?? (analysis.sliced && analysis.sliced.timeS > 0 ? analysis.sliced : null);
   const madeForOther = !!fileSliced && isOtherPrinter(fileSliced.printerModel, printer.model);
-  const project = analysis.format === '3mf' || !!mw;
-  const standIn = !!mw || (project && madeForOther);
-  const exact = (standIn ? ctx.slicerResult : null) ?? fileSliced ?? ctx.slicerResult ?? null;
+  // A project saved with slicing results for another printer: those only stand in until it's sliced for this one.
+  const project = analysis.format === '3mf';
+  const exact = (project && madeForOther ? ctx.slicerResult : null) ?? fileSliced ?? ctx.slicerResult ?? null;
   const source: Quote['source'] = !exact ? 'geometry' : exact === ctx.slicerResult ? 'slicer' : mw ? 'makerworld' : 'sliced';
   const approximate = source === 'geometry' || (source !== 'slicer' && madeForOther);
   const slicingNow = ctx.slicing.status === 'queued' || ctx.slicing.status === 'running';
@@ -126,12 +126,7 @@ export function computeQuote(ctx: QuoteContext): Quote {
       issues.push({ level: 'info', message: mw ? `Includes the ${exact.plates} plates you picked.` : `Includes all ${exact.plates} plates in this file.` });
     }
     if (source === 'slicer') {
-      issues.push({
-        level: 'info',
-        message: mw
-          ? `Exact numbers: the 3MF you added was sliced with Bambu Studio for ${printer.name}.`
-          : `Exact numbers: sliced with Bambu Studio using ${printer.name}'s profile and your settings.`,
-      });
+      issues.push({ level: 'info', message: `Exact numbers: sliced with Bambu Studio using ${printer.name}'s profile and your settings.` });
     }
   } else {
     const mesh = analysis.mesh;
@@ -254,8 +249,6 @@ export function computeQuote(ctx: QuoteContext): Quote {
   if (approximate && fileSliced && !slicingNow) {
     if (project && ctx.slicing.status === 'failed') {
       issues.push({ level: 'warning', message: `Bambu Studio couldn't slice the file for ${printer.name} (${ctx.slicing.message ?? 'unknown error'}).` });
-    } else if (mw?.file) {
-      issues.push({ level: 'info', message: "Bambu Studio can't be reached right now, so the 3MF you added isn't sliced yet." });
     }
     issues.push({
       level: 'warning',
@@ -267,9 +260,11 @@ export function computeQuote(ctx: QuoteContext): Quote {
     });
   }
   if (mw) {
-    if (source === 'makerworld' && !approximate) issues.push({ level: 'info', message: "Time and filament are MakerWorld's numbers for this profile." });
+    if (version) issues.push({ level: 'info', message: `Time and filament are MakerWorld's numbers for this profile on the ${version.printer}.` });
+    else if (!approximate) issues.push({ level: 'info', message: "Time and filament are MakerWorld's numbers for this profile." });
     const bed = mw.printer ? BAMBU_BEDS[modelKey(mw.printer)] : undefined;
-    if (source !== 'slicer' && bed && (bed[0] > printer.buildX || bed[1] > printer.buildY || bed[2] > printer.buildZ)) {
+    // MakerWorld only has numbers for printers it fits on.
+    if (!version && bed && (bed[0] > printer.buildX || bed[1] > printer.buildY || bed[2] > printer.buildZ)) {
       issues.push({ level: 'warning', message: `This profile was made for the ${mw.printer}, which has a bigger build area than ${printer.name}. The owner will check that it fits.` });
     }
     if (mw.needsPurchase) issues.push({ level: 'warning', message: 'This model has to be bought on MakerWorld before it can be printed.' });
