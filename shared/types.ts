@@ -312,6 +312,20 @@ export interface PrintSettings {
 /** 'makerworld': a print profile picked from a MakerWorld link; there's no file. */
 export type ModelFormat = 'stl' | 'obj' | '3mf' | 'gcode' | 'gcode.3mf' | 'makerworld';
 
+/** One object in the file, in the order its triangles appear in the preview. */
+export interface ModelPart {
+  triangles: number;
+  /** Bounding box in the file's coordinates, mm. */
+  min: [number, number, number];
+  max: [number, number, number];
+  /** mm³ */
+  volume: number;
+  /** mm² */
+  area: number;
+  /** Index into MeshStats.plates, when the file says which plate it's on. */
+  plate?: number;
+}
+
 export interface MeshStats {
   triangles: number;
   /** mm³ */
@@ -323,6 +337,10 @@ export interface MeshStats {
   /** Largest single object's bounding box, mm (used for the build-volume check). */
   maxPartSize: [number, number, number];
   parts: number;
+  /** Missing for one part, very many parts, and files uploaded before this was recorded. */
+  partList?: ModelPart[];
+  /** Middle of each plate in a Bambu Studio / Orca project, in the file's coordinates. */
+  plates?: { x: number; y: number }[];
 }
 
 export interface SlicedFilament {

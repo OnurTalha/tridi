@@ -11,6 +11,7 @@ import type {
   Settings,
   SlicedInfo,
 } from '../shared/types.ts';
+import { platesFor } from '../shared/plates.ts';
 
 // Tunables for the geometry-based estimate. These are rough on purpose; the per-printer
 // flow rate is the main calibration knob.
@@ -121,24 +122,49 @@ export function computeQuote(ctx: QuoteContext): Quote {
     const wallT = settings.walls * lineWidth;
     const topBottomT = Math.max(0.6, 4 * lh);
     const shellT = 0.6 * wallT + 0.4 * topBottomT;
-    const shell = Math.min(mesh.volume, mesh.area * shellT);
-    const infill = (mesh.volume - shell) * (settings.infill / 100);
-    const supports = settings.supports ? mesh.volume * SUPPORT_FRACTION : 0;
-    const extruded = shell + infill + supports; // mm³ per copy
-
-    const layers = Math.max(1, Math.ceil(mesh.size[2] / lh));
     const flow = printer.flowRate * Math.min(1.5, Math.max(0.45, (lh / 0.2) ** 0.75));
-    const perLayer = Math.max(extruded / layers / flow + LAYER_OVERHEAD_S, MIN_LAYER_TIME_S);
+    const estimate = (volume: number, area: number, height: number) => {
+      const shell = Math.min(volume, area * shellT);
+      const infill = (volume - shell) * (settings.infill / 100);
+      const supports = settings.supports ? volume * SUPPORT_FRACTION : 0;
+      const extruded = shell + infill + supports; // mm³ per copy
+      const layers = Math.max(1, Math.ceil(height / lh));
+      return { extruded, layers, timeS: layers * Math.max(extruded / layers / flow + LAYER_OVERHEAD_S, MIN_LAYER_TIME_S) };
+    };
+
+    // Each plate is a print of its own, with its own layers. Usually there's just one.
+    const layout = platesFor(mesh, printer.buildX, printer.buildY);
+    const plates = layout
+      ? layout.plates.map((pl) => {
+          const parts = pl.parts.map((i) => mesh.partList![i]);
+          const sum = (k: 'volume' | 'area') => parts.reduce((s, p) => s + p[k], 0);
+          const height = layout.moves ? Math.max(...parts.map((p) => p.max[2] - p.min[2])) : Math.max(...parts.map((p) => p.max[2])) - Math.min(...parts.map((p) => p.min[2]));
+          return estimate(sum('volume'), sum('area'), height);
+        })
+      : [estimate(mesh.volume, mesh.area, mesh.size[2])];
+    const extruded = plates.reduce((s, p) => s + p.extruded, 0);
+    const layers = plates.reduce((s, p) => s + p.layers, 0);
     const colorChanges = analysis.slots.length > 1 ? Math.round(layers * (analysis.slots.length - 1) * 0.5) : 0;
 
-    unitTimeS = layers * perLayer + colorChanges * COLOR_CHANGE_S;
+    // Between plates the printer is cleared and warms up again.
+    const betweenPlates = (plates.length - 1) * (app.changeoverMinutes + app.startupMinutes) * 60;
+    unitTimeS = plates.reduce((s, p) => s + p.timeS, 0) + colorChanges * COLOR_CHANGE_S + betweenPlates;
     timeS = app.startupMinutes * 60 + unitTimeS * quantity;
+    if (layout) {
+      issues.push({
+        level: 'info',
+        message:
+          layout.source === 'file'
+            ? `Includes all ${plates.length} plates in this file.`
+            : `The parts don't fit on one plate together, so this is estimated as ${plates.length} plates, printed one after the other.`,
+      });
+    }
 
     for (const s of analysis.slots) {
       const f = ctx.slotFilaments.get(s.slot) ?? null;
       const density = f?.density || DEFAULT_DENSITY;
       const unitGrams = ((extruded * s.share) / 1000) * density + colorChanges * COLOR_CHANGE_G * s.share;
-      const purge = ((PURGE_LINE_MM3 * s.share) / 1000) * density;
+      const purge = ((PURGE_LINE_MM3 * plates.length * s.share) / 1000) * density;
       const grams = unitGrams * quantity + purge;
       slots.push({ slot: s.slot, filamentId: f?.id ?? null, grams, meters: gramsToMeters(grams, f), cost: 0 });
     }

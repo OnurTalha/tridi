@@ -37,6 +37,11 @@ function readHeadTail(file: string, bytes: number): string {
 
 const round = (n: number, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 
+/** Above this many parts, plates aren't worked out: the list is stored and sent with the upload. */
+const MAX_PART_LIST = 500;
+
+const roundAll = (v: [number, number, number]) => v.map((n) => round(n)) as [number, number, number];
+
 /**
  * Analyses an uploaded model. Writes `preview.stl` (for non-STL meshes) and
  * `thumbnail.png` (when the file has one) into `outDir`.
@@ -50,6 +55,7 @@ export function analyzeModel(file: string, format: ModelFormat, outDir: string):
     project: null,
     painted: false,
   };
+  let plates: { x: number; y: number }[] | null = null;
   let projectFilaments: { slot: number; type?: string; color?: string }[] = [];
 
   if (format === 'stl') {
@@ -60,6 +66,7 @@ export function analyzeModel(file: string, format: ModelFormat, outDir: string):
     const r = parse3mf(fs.readFileSync(file), mb);
     analysis = { ...analysis, sliced: r.sliced, project: r.project, painted: r.painted };
     projectFilaments = r.projectFilaments;
+    plates = r.plates;
     if (r.thumbnail) fs.writeFileSync(path.join(outDir, 'thumbnail.png'), r.thumbnail);
   } else {
     analysis.sliced = parseGcodeMeta(readHeadTail(file, 400_000));
@@ -117,6 +124,12 @@ export function analyzeModel(file: string, format: ModelFormat, outDir: string):
           size,
           maxPartSize: mb.maxPartSize.map((n) => round(n, 1)) as [number, number, number],
           parts: mb.parts,
+          ...(mb.parts > 1 && mb.parts <= MAX_PART_LIST
+            ? {
+                partList: mb.partList.map((p) => ({ ...p, min: roundAll(p.min), max: roundAll(p.max), volume: round(p.volume, 1), area: round(p.area, 1) })),
+                ...(plates ? { plates } : {}),
+              }
+            : {}),
         }
       : null,
     slots,
