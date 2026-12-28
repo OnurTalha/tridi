@@ -15,6 +15,14 @@ Today, someone who wants to change a request (colour, copies, a note) has to can
 
 *Added 2026-11-11.*
 
+### See the sliced layers before sending
+
+On the New print page, show the print as Bambu Studio sliced it: layer by layer with a slider, plate by plate, supports included.
+
+*Notes:* the sliced file (`out.gcode.3mf`) is already kept for each quote; what's missing is a viewer that reads its G-code. Only for uploads that were sliced, not for estimates.
+
+*Added 2026-12-28.*
+
 ## Ideas
 
 ### Show when the printer needs attention
@@ -80,6 +88,7 @@ Keep the landing page on triditr.com and move the app to app.triditr.com, so sig
 
 - **Drafts:** an unsent print is saved automatically and can be continued later. *2026-11-11*
 - **Add spools from the AMS:** when the AMS holds spools that aren't in the inventory, the owner is asked whether to save each one. Bambu spools are recognised by their RFID tag; saved spools stay after they leave the AMS. *2026-11-12*
+- **Slicing on another computer:** when Tridi runs on a server, uploads are sliced by the Bambu Studio on the owner's own computer, so people see exact numbers. While it's off, they see an estimate. *2026-12-28*
 - **Several plates in the preview:** a file that needs more than one plate is shown plate by plate: as saved in a Bambu Studio project, or laid out by the app when the parts don't fit on one. The estimate counts each plate as its own print. *2026-12-28*
 - **Private queue:** the printer cards and schedule no longer show other people's names or print titles, only when the printer is busy. The owner still sees everything. *2026-12-28*
 - **Open sign-up and a landing page:** no invite code any more; anyone can create an account, up to 5 an hour from one address. Signed-out visitors see a page that explains the app in three steps, with an example quote. *2026-12-28*

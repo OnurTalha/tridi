@@ -5,7 +5,7 @@ A self-hosted web app that lets family and friends send print requests to your 3
 People paste a **MakerWorld link**, or upload their own model. Before they confirm, they see:
 
 - a **3D preview** on your printer's build plate, in the filament colour they picked (for uploaded files; a MakerWorld print shows the designer's pictures)
-- the **exact print time and filament usage**, sliced on the server with Bambu Studio using your printer's profile
+- the **exact print time and filament usage**, sliced with Bambu Studio using your printer's profile
 - **when it will be ready**, based on what the printer is doing right now and who is in the queue
 - the **price**, itemised: filament, electricity, optional machine time, markup, handling fee and rounding
 
@@ -31,7 +31,7 @@ You get:
 
 ## Quick start
 
-Requires Node.js 24 or newer. For exact numbers, install [Bambu Studio](https://bambulab.com/en/download/studio) on the same computer; it's auto-detected on macOS.
+Requires Node.js 24 or newer. For exact numbers, install [Bambu Studio](https://bambulab.com/en/download/studio) on the same computer; it's auto-detected on macOS. If Tridi runs on a server, it can use the Bambu Studio on your own computer instead (see "Slicing on another computer").
 
 ```bash
 npm install
@@ -109,7 +109,7 @@ The printer never tells anyone how much filament is left on a spool without a Ba
 |---|---|
 | **MakerWorld link** | **MakerWorld's numbers** for the picked profile and plates, made by Bambu Studio for the printer the profile was made for. On another printer the time can differ a little. A profile made for a printer with a bigger build area (e.g. H2D) gets a warning. |
 | **Sliced file:** `.gcode.3mf` (Bambu Studio / Orca: *Export plate sliced file*) or `.gcode` | **Exact.** Read from the file. |
-| **Model:** `.stl`, `.obj`, plain `.3mf`, with Bambu Studio installed | **Exact.** Sliced on the server with your printer's stock profile, plate and the requested quality, infill, walls and supports. Usually takes a few seconds. |
+| **Model:** `.stl`, `.obj`, plain `.3mf`, with Bambu Studio installed | **Exact.** Sliced with your printer's stock profile, plate and the requested quality, infill, walls and supports. Usually takes a few seconds. |
 | **MakerWorld / Bambu project `.3mf`**, with Bambu Studio installed | **Exact.** Made for your printer: sliced with the designer's own settings. Made for another printer, or with different materials: re-targeted to your printer's profile. |
 | **Any model**, without Bambu Studio | **Estimated** from the mesh shape (about ±25%) |
 
@@ -126,6 +126,21 @@ total        = (filament + electricity + machine) × (1 + markup %) + handling f
 ```
 
 When there's no slicer, the shape-based estimate uses each printer's *speed factor* (mm³/s). If those estimates run short, lower it; if they run long, raise it.
+
+### Slicing on another computer
+
+When Tridi runs on a small server, the Bambu Studio on your own Mac can do the slicing. A small helper there asks Tridi for work, slices the file and sends the result back. It only makes outgoing connections, so nothing has to be opened on your network.
+
+1. On that computer, get this project (`git clone`, or `git pull` if you have it) and run `npm install`. It needs Bambu Studio and Node.js.
+2. In Tridi, open **Settings → Automation → Slice on another computer** and copy the command.
+3. Run it in the project folder. On a Mac, the helper then starts by itself whenever you log in. On Linux, the setup prints the command to keep running.
+
+- **While that computer is off or asleep**, new uploads get the shape-based estimate; prints sliced before keep their exact numbers. Tridi notices within a minute, and when the computer is back.
+- **What it opens:** every file people upload for a quote goes through Bambu Studio there, so keep Bambu Studio up to date. The files are deleted right after slicing.
+- **Updating:** `npm run slicer:setup` again, without the address and code. Needed when Settings says the helper is out of date.
+- **Removing:** `npm run slicer:setup -- --remove` there, and **Disconnect** in Settings.
+
+The helper lives in `~/.tridi-slicer`, with its log in `helper.log`. The code in the command lets a computer read uploads that wait to be sliced, so treat it like a password. **Get a new command** replaces it.
 
 ## Email notifications
 
@@ -154,7 +169,7 @@ The server listens on all network interfaces and prints its LAN address at start
 ```
 server/            Express API (Node 24 runs the TypeScript directly, no build step)
   analysis/        STL / OBJ / 3MF / G-code parsing, mesh volume and area, previews
-  slicer/          Bambu Studio CLI: profile flattening, slice planning, background queue
+  slicer/          Bambu Studio CLI: profile flattening, slice planning, background queue, helper for slicing on another computer
   bambu.ts         live printer status over local MQTT
   tracker.ts       printer events → request start / finish / fail
   runs.ts          printer events → your own prints, waiting to be counted

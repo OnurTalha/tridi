@@ -64,6 +64,16 @@ export interface SlicerStatus {
   error: string | null;
 }
 
+/** Another computer that slices for this server (null when none is set up). */
+export interface SlicerWorkerStatus {
+  online: boolean;
+  /** The computer's name; null until it has connected. */
+  name: string | null;
+  version: string | null;
+  error: string | null;
+  lastSeenAt: string | null;
+}
+
 /** What the owner gets from GET /api/settings: secrets masked, plus status info. */
 export interface OwnerSettings extends Settings {
   smtpPassSet: boolean;

@@ -703,3 +703,11 @@ dialog.modal::backdrop { background: rgb(21 19 15 / 0.5); }
   .mw-pic { width: 56px; height: 56px; }
   .mw-plates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ---------- settings: the command that connects another computer for slicing ---------- */
+.worker-setup { display: grid; gap: var(--space-2); }
+.worker-setup p { margin: 0; }
+.worker-setup code {
+  padding: var(--space-3); border-radius: var(--radius-md); background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line);
+  font: var(--type-figure-sm); overflow-wrap: anywhere; user-select: all;
+}
