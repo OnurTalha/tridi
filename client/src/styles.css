@@ -512,8 +512,7 @@ dialog.modal::backdrop { background: rgb(21 19 15 / 0.5); }
   display: flex; flex-direction: column; gap: var(--space-3);
 }
 .landing-quote .cost-table tr.total td { padding-top: var(--space-2); }
-.landing-ready { margin: 0; }
-.landing-steps h2 { margin-bottom: var(--space-4); }
+.landing-steps h2, .landing-perks h2 { margin-bottom: var(--space-4); }
 .steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5); }
 .step { display: flex; flex-direction: column; gap: var(--space-2); }
 .step p { color: var(--ink-muted); margin: 0; }
@@ -547,12 +546,16 @@ dialog.modal::backdrop { background: rgb(21 19 15 / 0.5); }
   display: flex; flex-direction: column; gap: var(--space-3);
   padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface); box-shadow: inset 0 0 0 1px var(--line);
 }
-.landing-note { margin: var(--space-4) 0 0; }
+.perks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-6) var(--space-5); }
+.perks li { display: flex; align-items: flex-start; gap: var(--space-3); }
+.perks svg { flex: none; margin-top: 3px; color: var(--ink-muted); }
+.perks p { color: var(--ink-muted); margin: var(--space-1) 0 0; }
 .landing-end { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); padding: var(--space-7) var(--space-5); text-align: center; }
 .landing-end p { margin: 0 0 var(--space-2); }
 .landing-spools { display: flex; justify-content: center; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-2); }
 @media (max-width: 900px) {
   .landing-hero, .steps { grid-template-columns: 1fr; }
+  .perks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .landing-stage { margin-bottom: 0; }
   .landing-stage .viewer { height: 380px; }
   .landing-quote { position: relative; left: auto; bottom: auto; width: auto; margin-top: calc(-1 * var(--space-5)); margin-inline: var(--space-3); }
@@ -564,6 +567,7 @@ dialog.modal::backdrop { background: rgb(21 19 15 / 0.5); }
   .landing-copy h1 { font: var(--type-display); letter-spacing: var(--type-display-tracking); }
   .landing-stage .viewer { height: 320px; }
   .landing-colours > .small { display: none; }
+  .perks { grid-template-columns: 1fr; gap: var(--space-5); }
 }
 
 /* ---------- home ---------- */

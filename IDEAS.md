@@ -72,6 +72,7 @@ Multi-colour models are shown in a single colour. Showing each part in the colou
 
 - **Drafts:** an unsent print is saved automatically and can be continued later. *2026-11-11*
 - **Add spools from the AMS:** when the AMS holds spools that aren't in the inventory, the owner is asked whether to save each one. Bambu spools are recognised by their RFID tag; saved spools stay after they leave the AMS. *2026-11-12*
+- **Private queue:** the printer cards and schedule no longer show other people's names or print titles, only when the printer is busy. The owner still sees everything. *2026-12-28*
 - **Open sign-up and a landing page:** no invite code any more; anyone can create an account, up to 5 an hour from one address. Signed-out visitors see a page that explains the app in three steps, with an example quote. *2026-12-28*
 - **Filament manager:** every change to a spool's grams is kept in its history (requests, own prints, weighing, changes by hand, new rolls). Own prints seen on the printer wait to be counted, prefilled from last time; without live status they're logged on the spool. Weighing takes off the empty spool's remembered weight. Spare rolls, a new-roll action, a running-low list with shop links, stock worth, 30-day use and how long each spool lasts. *2026-12-28*
 - **Print from a MakerWorld link:** pasting a link is the main way to start a print; uploading a file stays beside it. People pick the profile and plates, and see MakerWorld's time and filament with the price. The owner opens the profile on MakerWorld to print it. *2026-12-01*

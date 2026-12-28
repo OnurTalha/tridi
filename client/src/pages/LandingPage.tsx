@@ -1,5 +1,6 @@
 // What a visitor sees before signing up: a print turning on the plate in a colour they can change,
-// what they'd see before sending it, and the app in three steps. The examples are labelled as such.
+// the app in three steps, and what it takes off their hands. The examples are labelled as such.
+// No exact times or prices here: an uploaded model only gets an estimate until it's sliced.
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../lib/auth.tsx';
@@ -7,11 +8,10 @@ import { Logo } from '../components/Logo.tsx';
 import { ThemeToggle } from '../components/ThemeToggle.tsx';
 import { ModelViewer } from '../components/ModelViewer.tsx';
 import { Badge, LayerProgress, Swatch } from '../components/ui.tsx';
-import { IconLink, IconUpload } from '../components/icons.tsx';
+import { IconCheck, IconCube, IconDraft, IconLink, IconLock, IconPalette, IconPrice, IconUpload } from '../components/icons.tsx';
 import { twistedVase } from '../lib/demoModel.ts';
-import { duration, grams, money } from '../lib/format.ts';
 import { LanguageSwitch, t, tr } from '../lib/i18n.tsx';
-import { APP_NAME } from '../../../shared/presets.ts';
+import { APP_NAME, CURRENCY_SYMBOL } from '../../../shared/presets.ts';
 
 // Example colours (getters, so the names follow the language).
 const COLOURS = [
@@ -23,7 +23,17 @@ const COLOURS = [
   { hex: '#2B2B2D', material: 'PLA', get name() { return t('Charcoal'); } },
 ];
 
-const EXAMPLE = { timeS: 2 * 3600 + 48 * 60, grams: 58, price: 96.5, ready: '18:40' };
+const EXAMPLE = { grams: '~60 g', price: `~${CURRENCY_SYMBOL}95` };
+
+/** What using the app saves people. Each of these is something the app really does. */
+const perks = (shop: string) => [
+  { Icon: IconCube, title: t('Nothing to set up'), text: t("You don't need a printer or a slicing program. The settings start out right for most things.") },
+  { Icon: IconPalette, title: t('Real colours'), text: t("You pick from the filament that's on the shelf, and see an uploaded model in that colour.") },
+  { Icon: IconPrice, title: t('Price before you send'), text: t('An estimate is shown while you set things up, so you can try other colours or settings first.') },
+  { Icon: IconDraft, title: t('Finish it later'), text: t('Your setup is saved as you go. Close the page and pick it up again another day.') },
+  { Icon: IconCheck, title: t('Checked by hand'), text: t('Someone looks at each request before it prints, and you can cancel it while it waits.') },
+  { Icon: IconLock, title: t('Your prints stay private'), text: t("Other people can't see your name or what you're printing. Only {shop} can.", { shop }) },
+];
 
 /** Two columns, with the example card over the stage's corner (styles.css switches at 900px). */
 function useWide() {
@@ -67,7 +77,7 @@ export function LandingPage() {
         <section className="landing-hero">
           <div className="landing-copy">
             <h1>{t('Send a model, get it 3D printed')}</h1>
-            <p className="landing-lead">{t('{shop} prints it for you. You see the price and when it will be ready before you send anything.', { shop })}</p>
+            <p className="landing-lead">{t('No printer to buy, no software to learn. Paste a link or upload a file, pick a colour, and {shop} prints it for you.', { shop })}</p>
             <div className="row">
               <Link to="/register" className="btn btn-primary btn-lg">
                 {t('Create an account')}
@@ -113,20 +123,15 @@ export function LandingPage() {
               <table className="cost-table">
                 <tbody>
                   <tr>
-                    <td>{t('Time')}</td>
-                    <td>{duration(EXAMPLE.timeS)}</td>
-                  </tr>
-                  <tr>
                     <td>{t('Filament')}</td>
-                    <td>{grams(EXAMPLE.grams)}</td>
+                    <td>{EXAMPLE.grams}</td>
                   </tr>
                   <tr className="total">
-                    <td>{t('Price')}</td>
-                    <td>{money(EXAMPLE.price)}</td>
+                    <td>{t('Estimated price')}</td>
+                    <td>{EXAMPLE.price}</td>
                   </tr>
                 </tbody>
               </table>
-              <p className="figs landing-ready">{tr('Ready around <b>{time}</b>, two prints ahead of you.', { time: EXAMPLE.ready })}</p>
             </div>
           </div>
         </section>
@@ -163,17 +168,15 @@ export function LandingPage() {
                   ))}
                 </div>
                 <div className="mock-total">
-                  <span className="muted">
-                    {duration(EXAMPLE.timeS)} · {grams(EXAMPLE.grams)}
-                  </span>
-                  <b>{money(EXAMPLE.price)}</b>
+                  <span className="muted">{t('Estimated price')}</span>
+                  <b>{EXAMPLE.price}</b>
                 </div>
               </div>
               <span className="step-n" aria-hidden="true">
                 2
               </span>
-              <h3>{t('Pick colours, see the price')}</h3>
-              <p>{t('Choose from the filament on the shelf. The exact time, grams and price are shown before you send it.')}</p>
+              <h3>{t('Pick your colours')}</h3>
+              <p>{t('Choose from the filament on the shelf. You see an estimated price before you send anything.')}</p>
             </li>
             <li className="card step">
               <div className="step-screen" aria-hidden="true">
@@ -183,17 +186,30 @@ export function LandingPage() {
                     <Badge tone="printing">{t('Printing')}</Badge>
                   </div>
                   <LayerProgress value={0.62} detail={t('Layer {layer} of {total}', { layer: 148, total: 240 })} />
-                  <div className="small figs">{tr('Ready around <b>{time}</b>', { time: EXAMPLE.ready })}</div>
                 </div>
               </div>
               <span className="step-n" aria-hidden="true">
                 3
               </span>
               <h3>{t('Follow it to the end')}</h3>
-              <p>{t('See it print layer by layer, and when it will be done.')}</p>
+              <p>{t('See roughly when it will be ready, and follow it layer by layer.')}</p>
             </li>
           </ol>
-          <p className="muted landing-note">{t('Each request is checked by hand before it prints, and you can cancel it while it waits in the queue.')}</p>
+        </section>
+
+        <section className="landing-perks">
+          <h2>{t('Made to be easy')}</h2>
+          <ul className="perks">
+            {perks(shop).map(({ Icon, title, text }) => (
+              <li key={title}>
+                <Icon size={20} />
+                <div>
+                  <h3>{title}</h3>
+                  <p>{text}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
         </section>
 
         <section className="card landing-end">

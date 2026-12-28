@@ -9,6 +9,8 @@ People paste a **MakerWorld link**, or upload their own model. Before they confi
 - **when it will be ready**, based on what the printer is doing right now and who is in the queue
 - the **price**, itemised: filament, electricity, optional machine time, markup, handling fee and rounding
 
+Other people's prints only show as busy time: names and print titles are visible to you and to the person who sent the print, nobody else.
+
 They can also see your **filament inventory**, including which spools are loaded in the AMS, and **live printer status**: progress, layer and time left. They get an **email** when their print starts, finishes, fails or is declined.
 
 **MakerWorld links** are the quickest way in. After pasting one, people pick the print profile, if the model has several, and which of its plates to print. Profiles made for your printer come first. The time and filament are MakerWorld's own numbers for that profile, so nobody has to download anything. When you print it, the Queue's **Open on MakerWorld** button opens the exact profile; print it from there with *Open in Bambu Studio*. Tridi only reads a model's public details. MakerWorld files need a login, so Tridi never downloads them.
@@ -57,7 +59,7 @@ On first visit you create the **owner account**. Then:
    - the **app address** (e.g. `http://192.168.1.106:3000`), which is used in email links and the sign-up link
    - a "How to pay" note
    - **email** (see below)
-4. **Settings → Sign-up link.** Anyone can create an account (there's no invite code), so share the link wherever you like. Visitors who aren't signed in first see a short page that explains how it works in three steps, with an example of the time, filament and price they'll see. New accounts are limited to 5 per hour from one address, against bulk sign-ups. You can delete unwanted accounts under **Settings → People**.
+4. **Settings → Sign-up link.** Anyone can create an account (there's no invite code), so share the link wherever you like. Visitors who aren't signed in first see a short page that explains how it works in three steps and what the app takes care of for them. It gives estimates rather than exact times and prices, because an uploaded model only gets exact numbers once it's sliced. New accounts are limited to 5 per hour from one address, against bulk sign-ups. You can delete unwanted accounts under **Settings → People**.
 
 ## Live status from a Bambu Lab printer
 
