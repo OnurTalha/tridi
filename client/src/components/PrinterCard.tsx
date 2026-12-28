@@ -102,16 +102,18 @@ export function PrinterCard({
           </>
         ) : a.current ? (
           <>
-            <span className="big">{a.current.title}</span>
+            <span className="big">{a.current.title ?? t('Busy with another print')}</span>
             <LayerProgress value={a.current.progress} detail={layer} />
             <div className="small muted figs">
-              {tr('For {name} · done around <b>{time}</b> ({rel})', { name: a.current.userName, time: clock(a.current.endAt), rel: relative(a.current.endAt) })}
+              {a.current.userName !== null
+                ? tr('For {name} · done around <b>{time}</b> ({rel})', { name: a.current.userName, time: clock(a.current.endAt), rel: relative(a.current.endAt) })
+                : tr('Done around <b>{time}</b> ({rel})', { time: clock(a.current.endAt), rel: relative(a.current.endAt) })}
             </div>
             {details(false)}
           </>
         ) : a.external ? (
           <>
-            <span className="big">{isOwner ? a.external.title : t('Busy with another print')}</span>
+            <span className="big">{a.external.title ?? t('Busy with another print')}</span>
             {a.external.progress !== null && <LayerProgress value={a.external.progress} detail={layer} />}
             <div className="small muted figs">
               {tr('Done around <b>{time}</b> ({rel})', { time: clock(a.external.endAt), rel: relative(a.external.endAt) })}
@@ -170,11 +172,17 @@ export function PrinterCard({
 
       {showQueue && a.queue.length > 0 && (
         <ul className="timeline">
-          {a.queue.map((q) => (
-            <li key={q.jobId}>
+          {a.queue.map((q, i) => (
+            <li key={q.jobId ?? `other-${i}`}>
               <span className="when">{clock(q.startAt)}</span>
               <span className="grow">
-                {q.title} <span className="muted">· {q.userName}</span>
+                {q.title !== null ? (
+                  <>
+                    {q.title} <span className="muted">· {q.userName}</span>
+                  </>
+                ) : (
+                  <span className="muted">{t("Someone else's print")}</span>
+                )}
               </span>
             </li>
           ))}

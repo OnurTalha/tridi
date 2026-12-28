@@ -1,9 +1,9 @@
 import { Router } from 'express';
 import { db } from '../db.ts';
-import { currentUser, requireAdmin, requireUser } from '../auth.ts';
+import { me, requireAdmin, requireUser } from '../auth.ts';
 import { badRequest, bodyOf, bool, conflict, idParam, isoOrNull, notFound, num, oneOf, optStr, setClause, str, type Body } from '../http.ts';
 import { getPrinter, listPrinters } from '../repo.ts';
-import { computeSchedule } from '../schedule.ts';
+import { availabilityFor, computeSchedule } from '../schedule.ts';
 import { syncLinks, testConnection } from '../bambu.ts';
 import { BED_TYPES } from '../../shared/presets.ts';
 import type { PrinterStatus, PrinterWithAvailability } from '../../shared/types.ts';
@@ -49,17 +49,13 @@ function readPrinter(b: Body, requireName: boolean) {
 }
 
 printersRouter.get('/', requireUser, (_req, res) => {
-  const isAdmin = currentUser(res)?.role === 'admin';
+  const user = me(res);
   const schedule = computeSchedule();
   const out: PrinterWithAvailability[] = listPrinters().map((p) => {
     const availability = schedule.printers.get(p.id)!;
-    if (isAdmin) return { ...p, availability };
-    // Connection details and raw errors are for the owner only.
-    return {
-      ...p,
-      connection: null,
-      availability: { ...availability, live: availability.live ? { ...availability.live, error: null } : null },
-    };
+    if (user.role === 'admin') return { ...p, availability };
+    // Connection details and other people's prints are for the owner only.
+    return { ...p, connection: null, availability: availabilityFor(user.id, availability) };
   });
   res.json(out);
 });

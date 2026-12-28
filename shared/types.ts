@@ -145,6 +145,7 @@ export interface PrinterLive {
   remainingMin: number | null;
   layer: number | null;
   totalLayers: number | null;
+  /** Owner only: it usually contains the print's title. */
   jobName: string | null;
   nozzleTemp: number | null;
   bedTemp: number | null;
@@ -179,10 +180,11 @@ export interface Printer {
 }
 
 export interface ScheduleEntry {
-  jobId: number;
-  title: string;
-  userId: number;
-  userName: string;
+  /** Which print this is and whose. All null when it's someone else's and the viewer isn't the owner. */
+  jobId: number | null;
+  title: string | null;
+  userId: number | null;
+  userName: string | null;
   startAt: string;
   endAt: string;
 }
@@ -195,8 +197,8 @@ export interface PrinterAvailability {
   nextFreeAt: string | null;
   current: (ScheduleEntry & { progress: number }) | null;
   busyUntil: string | null;
-  /** A print the printer reports that isn't an app job (e.g. the owner's own). */
-  external: { title: string; progress: number | null; endAt: string } | null;
+  /** A print the printer reports that isn't an app job (e.g. the owner's own). The title is for the owner only. */
+  external: { title: string | null; progress: number | null; endAt: string } | null;
   queue: ScheduleEntry[];
   /** Live status from the printer, when connected. */
   live: PrinterLive | null;

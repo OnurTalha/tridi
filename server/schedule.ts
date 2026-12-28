@@ -12,6 +12,23 @@ export interface Schedule {
 const iso = (ms: number) => new Date(ms).toISOString();
 
 /**
+ * What someone who isn't the owner may see of a printer's timeline: when it's busy and until when,
+ * but not whose prints those are or what they're called, except their own. Anyone can sign up, so
+ * every place a print's name can appear is cleared here, including the printer's own job name.
+ */
+export function availabilityFor(userId: number, a: PrinterAvailability): PrinterAvailability {
+  const hide = <T extends ScheduleEntry>(e: T): T => (e.userId === userId ? e : { ...e, jobId: null, title: null, userId: null, userName: null });
+  return {
+    ...a,
+    current: a.current && hide(a.current),
+    external: a.external && { ...a.external, title: null },
+    queue: a.queue.map(hide),
+    // Raw connection errors can name the printer's address.
+    live: a.live && { ...a.live, error: null, jobName: null },
+  };
+}
+
+/**
  * Lays out each printer's timeline: the current print (or the owner's own print the
  * printer reports, or a manual "busy until" block), then the queued jobs in submission
  * order, with a changeover gap between prints for clearing the plate.

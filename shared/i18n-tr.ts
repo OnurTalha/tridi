@@ -103,6 +103,7 @@ export const TR: Record<string, string> = {
   '{n} waiting for it to come back': 'Geri dönmesini bekleyen {n} baskı',
   'For {name} · done around <b>{time}</b> ({rel})': '{name} için · tahmini bitiş <b>{time}</b> ({rel})',
   'Busy with another print': 'Başka bir baskıyla meşgul',
+  "Someone else's print": 'Başkasının baskısı',
   'Busy until {time}': 'Meşgul · boşalma: {time}',
   'The owner is using it ({rel})': 'Sahibi kullanıyor ({rel})',
   'Ready for your print': 'Baskına hazır',
@@ -984,22 +985,39 @@ export const TR: Record<string, string> = {
   'Too many new accounts from here. Please wait an hour and try again.': 'Buradan çok fazla yeni hesap açıldı. Bir saat bekleyip tekrar dene.',
   // landing page (before signing up)
   'Send a model, get it 3D printed': 'Bir model gönder, 3D baskısını al',
-  '{shop} prints it for you. You see the price and when it will be ready before you send anything.':
-    '{shop} senin için basar. Bir şey göndermeden önce fiyatını ve ne zaman hazır olacağını görürsün.',
   'Create an account': 'Hesap oluştur',
   'Signing up is free. Already have an account? <link>Sign in</link>': 'Kaydolmak ücretsiz. Hesabın var mı? <link>Giriş yap</link>',
   Example: 'Örnek',
-  'Ready around <b>{time}</b>, two prints ahead of you.': 'Önünde iki baskı var, yaklaşık <b>{time}</b> gibi hazır olur.',
   'How it works': 'Nasıl çalışır',
   'Choose a model': 'Bir model seç',
   'Paste a link from MakerWorld, or upload your own file (STL, 3MF or OBJ).': "MakerWorld'den bir bağlantı yapıştır ya da kendi dosyanı yükle (STL, 3MF veya OBJ).",
-  'Pick colours, see the price': 'Renkleri seç, fiyatı gör',
-  'Choose from the filament on the shelf. The exact time, grams and price are shown before you send it.':
-    'Raftaki filamentlerden seç. Göndermeden önce tam süreyi, gramı ve fiyatı görürsün.',
   'Follow it to the end': 'Sonuna kadar takip et',
-  'See it print layer by layer, and when it will be done.': 'Katman katman basılışını ve ne zaman biteceğini gör.',
-  'Each request is checked by hand before it prints, and you can cancel it while it waits in the queue.':
-    'Her talep basılmadan önce elle kontrol edilir; sırada beklerken iptal edebilirsin.',
+  'No printer to buy, no software to learn. Paste a link or upload a file, pick a colour, and {shop} prints it for you.':
+    'Yazıcı almana, program öğrenmene gerek yok. Bağlantı yapıştır ya da dosya yükle, rengini seç; {shop} senin için bassın.',
+  'Estimated price': 'Tahmini fiyat',
+  'Pick your colours': 'Renklerini seç',
+  'Choose from the filament on the shelf. You see an estimated price before you send anything.':
+    'Raftaki filamentlerden seç. Bir şey göndermeden önce tahmini fiyatı görürsün.',
+  'See roughly when it will be ready, and follow it layer by layer.': 'Aşağı yukarı ne zaman hazır olacağını gör, katman katman takip et.',
+  'Made to be easy': 'İşini kolaylaştırır',
+  'Nothing to set up': 'Kurulum yok',
+  "You don't need a printer or a slicing program. The settings start out right for most things.":
+    'Yazıcıya ya da dilimleme programına ihtiyacın yok. Hazır ayarlar çoğu şey için uygundur.',
+  'Real colours': 'Gerçek renkler',
+  "You pick from the filament that's on the shelf, and see an uploaded model in that colour.":
+    'Rafta olan filamentlerden seçer, yüklediğin modeli o renkte görürsün.',
+  'Price before you send': 'Göndermeden önce fiyat',
+  'An estimate is shown while you set things up, so you can try other colours or settings first.':
+    'Baskını hazırlarken bir tahmin görürsün; önce başka renkleri ya da ayarları deneyebilirsin.',
+  'Finish it later': 'Sonra tamamla',
+  'Your setup is saved as you go. Close the page and pick it up again another day.':
+    'Hazırladıkların otomatik kaydedilir. Sayfayı kapat, başka bir gün kaldığın yerden devam et.',
+  'Checked by hand': 'Elle kontrol edilir',
+  'Someone looks at each request before it prints, and you can cancel it while it waits.':
+    'Her talebe basılmadan önce biri bakar; sırada beklerken iptal edebilirsin.',
+  'Your prints stay private': 'Baskıların gizli kalır',
+  "Other people can't see your name or what you're printing. Only {shop} can.":
+    'Başkaları adını ya da ne bastırdığını göremez. Yalnızca {shop} görebilir.',
   'Got a model in mind?': 'Aklında bir model mi var?',
   'Signing up is free and takes a minute.': 'Kaydolmak ücretsiz ve bir dakika sürer.',
   'Drag to rotate': 'Sürükleyerek döndür',
@@ -1012,5 +1030,4 @@ export const TR: Record<string, string> = {
   'Try a colour': 'Bir renk dene',
   'Twisted vase': 'Burgulu vazo',
   or: 'ya da',
-  'Ready around <b>{time}</b>': 'Yaklaşık <b>{time}</b> gibi hazır',
 };
