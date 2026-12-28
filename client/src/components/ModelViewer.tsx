@@ -6,8 +6,20 @@ import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 interface Props {
-  url: string;
+  /** An STL file to show, or… */
+  url?: string;
+  /** …a model built in code (the landing page's example). */
+  geometry?: THREE.BufferGeometry;
   color: string;
+  /** Turns slowly until someone drags it (not when the device asks for less motion). */
+  autoRotate?: boolean;
+  /** Scroll or pinch to zoom, and pan. Off where the page itself should scroll. */
+  zoom?: boolean;
+  /** Camera distance as a multiple of what just fits the model, and where it looks (0 = the model's foot, 1 = its top). */
+  fit?: number;
+  aim?: number;
+  /** Moves the picture right and down by these fractions of the view, e.g. to leave room for a card over a corner. */
+  shift?: [number, number];
   plate?: { x: number; y: number };
   /** Filled with a function that returns a PNG data URL of the current view. */
   captureRef?: MutableRefObject<(() => string | null) | null>;
@@ -24,6 +36,8 @@ interface Stage {
   mesh: THREE.Mesh | null;
   plate: THREE.Group | null;
   modelHeight: number;
+  /** Fits the canvas and camera to the viewer's size (and the current shift). */
+  resize: () => void;
 }
 
 /** A colour token from the page (tokens.css), so the plate follows the theme. */
@@ -72,9 +86,11 @@ function disposeGroup(g: THREE.Object3D) {
   });
 }
 
-export function ModelViewer({ url, color, plate, captureRef, onReady }: Props) {
+export function ModelViewer({ url, geometry, color, plate, captureRef, onReady, autoRotate = false, zoom = true, fit = 1.05, aim = 0.5, shift }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Stage | null>(null);
+  const shiftRef = useRef(shift);
+  shiftRef.current = shift;
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   // Light or dark: the plate is redrawn in the new colours when it changes.
   const { scheme } = useTheme();
@@ -106,14 +122,29 @@ export function ModelViewer({ url, color, plate, captureRef, onReady }: Props) {
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.12;
+    controls.enableZoom = zoom;
+    controls.enablePan = zoom;
+    controls.autoRotate = autoRotate && window.matchMedia('(prefers-reduced-motion: no-preference)').matches;
+    controls.autoRotateSpeed = 1.2;
+    // Once someone turns it themselves, it stays where they left it.
+    controls.addEventListener('start', () => {
+      controls.autoRotate = false;
+    });
 
     const material = new THREE.MeshStandardMaterial({ color: new THREE.Color(color), roughness: 0.55, metalness: 0.04 });
-    const stage: Stage = { renderer, scene, camera, controls, material, mesh: null, plate: null, modelHeight: 0 };
+    const stage: Stage = { renderer, scene, camera, controls, material, mesh: null, plate: null, modelHeight: 0, resize: () => {} };
     stageRef.current = stage;
 
+    // Only draw while the viewer is on screen.
+    let onScreen = true;
+    const io = new IntersectionObserver(([entry]) => {
+      onScreen = entry.isIntersecting;
+    });
+    io.observe(host);
     let frame = 0;
     const loop = () => {
       frame = requestAnimationFrame(loop);
+      if (!onScreen) return;
       controls.update();
       renderer.render(scene, camera);
     };
@@ -124,8 +155,13 @@ export function ModelViewer({ url, color, plate, captureRef, onReady }: Props) {
       const h = host.clientHeight || 1;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
+      // The model still turns about its own centre; only where it appears in the view moves.
+      const s = shiftRef.current;
+      if (s) camera.setViewOffset(w, h, -s[0] * w, -s[1] * h, w, h);
+      else camera.clearViewOffset();
       camera.updateProjectionMatrix();
     };
+    stage.resize = resize;
     resize();
     const ro = new ResizeObserver(resize);
     ro.observe(host);
@@ -154,6 +190,7 @@ export function ModelViewer({ url, color, plate, captureRef, onReady }: Props) {
 
     return () => {
       cancelAnimationFrame(frame);
+      io.disconnect();
       ro.disconnect();
       controls.dispose();
       disposeGroup(scene);
@@ -170,12 +207,18 @@ export function ModelViewer({ url, color, plate, captureRef, onReady }: Props) {
     const stage = stageRef.current!;
     let cancelled = false;
     setStatus('loading');
-    fetch(url, { credentials: 'same-origin' })
-      .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
-      .then((buf) => {
+    const loaded: Promise<THREE.BufferGeometry> = geometry
+      ? Promise.resolve(geometry)
+      : fetch(url ?? '', { credentials: 'same-origin' })
+          .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+          .then((buf) => {
+            const g = new STLLoader().parse(buf);
+            g.computeVertexNormals();
+            return g;
+          });
+    loaded
+      .then((geometry) => {
         if (cancelled) return;
-        const geometry = new STLLoader().parse(buf);
-        geometry.computeVertexNormals();
         geometry.computeBoundingBox();
         const bb = geometry.boundingBox!;
         const center = bb.getCenter(new THREE.Vector3());
@@ -184,16 +227,16 @@ export function ModelViewer({ url, color, plate, captureRef, onReady }: Props) {
 
         if (stage.mesh) {
           stage.scene.remove(stage.mesh);
-          stage.mesh.geometry.dispose();
+          if (stage.mesh.geometry !== geometry) stage.mesh.geometry.dispose();
         }
         stage.mesh = new THREE.Mesh(geometry, stage.material);
         stage.scene.add(stage.mesh);
         stage.modelHeight = size.z;
 
         const radius = Math.max(size.length() / 2, 10);
-        const dist = (radius / Math.sin(THREE.MathUtils.degToRad(stage.camera.fov / 2))) * 1.05;
+        const dist = (radius / Math.sin(THREE.MathUtils.degToRad(stage.camera.fov / 2))) * fit;
         const dir = new THREE.Vector3(0.55, -0.95, 0.6).normalize();
-        stage.controls.target.set(0, 0, size.z / 2);
+        stage.controls.target.set(0, 0, size.z * aim);
         stage.camera.position.copy(dir.multiplyScalar(dist).add(stage.controls.target));
         stage.camera.near = dist / 200;
         stage.camera.far = dist * 50;
@@ -205,7 +248,7 @@ export function ModelViewer({ url, color, plate, captureRef, onReady }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [url]);
+  }, [url, geometry]);
 
   useEffect(() => {
     // Only on the change to 'ready': a new url first goes back to 'loading', so the previous model never counts.
@@ -216,6 +259,10 @@ export function ModelViewer({ url, color, plate, captureRef, onReady }: Props) {
   useEffect(() => {
     stageRef.current?.material.color.set(color);
   }, [color]);
+
+  useEffect(() => {
+    stageRef.current?.resize();
+  }, [shift?.[0], shift?.[1]]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const stage = stageRef.current!;
@@ -235,7 +282,7 @@ export function ModelViewer({ url, color, plate, captureRef, onReady }: Props) {
       {status !== 'ready' && (
         <div className="viewer-overlay">{status === 'loading' ? <span className="spinner" /> : t("Couldn't load the 3D preview.")}</div>
       )}
-      {status === 'ready' && <div className="viewer-hint">{t('Drag to rotate · scroll or pinch to zoom')}</div>}
+      {status === 'ready' && <div className="viewer-hint">{zoom ? t('Drag to rotate · scroll or pinch to zoom') : t('Drag to rotate')}</div>}
     </div>
   );
 }

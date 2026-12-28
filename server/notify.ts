@@ -65,8 +65,8 @@ const EMAIL = {
   inkMuted: '#6B6157',
   filament: '#C4441A',
   onFilament: '#FFFFFF',
-  display: `'Bricolage Grotesque',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif`,
-  sans: `'Instrument Sans',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif`,
+  display: `'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif`,
+  sans: `'Rubik',-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif`,
   mono: `'JetBrains Mono','SF Mono',Menlo,Consolas,monospace`,
 };
 

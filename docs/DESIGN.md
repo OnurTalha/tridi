@@ -111,6 +111,7 @@ Decisions for cases the design system doesn't cover (agreed 2026-11-12):
 - **Money** is always Turkish lira (`CURRENCY` in `shared/presets.ts`), written with the symbol in both languages: ₺184.50 / ₺184,50. There's no currency setting.
 - **Light or dark** follows the device unless the person picks one. The sun / moon button beside EN | TR (`ThemeToggle`) switches it; it's icon-only, as a universally known control. *Your account → Theme* offers Same as device, Always light and Always dark. The choice is saved in the browser, not the account (`client/src/lib/theme.ts`); `client/index.html` applies it before the first paint by setting `data-theme` on `<html>`.
 - **Segmented in a form:** wrap it in `<Field group>`, which renders a `div`. A `<label>` would press the first option when its text is clicked.
+- **Rubik for all text** (agreed 2026-12-28, the owner's pick from eight Turkish-ready fonts). It replaces both Instrument Sans (UI text) and Bricolage Grotesque (page titles, card titles, headings) wherever the design system names them, including the email font lists. Figures stay JetBrains Mono. The logo files are outlines, so the logo keeps its Bricolage letters. The change is in this app's `docs/design-tokens.json` only; add it to the design system before copying its tokens again, or it'll be lost.
 - **Emails** (`server/notify.ts`) can't use CSS variables, so they repeat the light theme's values. Update them if the light colours change.
 
 Every text in the UI needs a Turkish translation too; see "Translations" in the README.

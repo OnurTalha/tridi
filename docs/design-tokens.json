@@ -164,8 +164,8 @@
   "type": {
     "fonts": [],
     "families": {
-      "display": "\"Bricolage Grotesque\", ui-sans-serif, system-ui, sans-serif",
-      "sans": "\"Instrument Sans\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
+      "display": "\"Rubik\", ui-sans-serif, system-ui, sans-serif",
+      "sans": "\"Rubik\", ui-sans-serif, system-ui, -apple-system, \"Segoe UI\", sans-serif",
       "mono": "\"JetBrains Mono\", ui-monospace, \"SF Mono\", Menlo, monospace"
     },
     "groups": [
