@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { t } from '../lib/i18n.tsx';
 import { useTheme } from '../lib/theme.ts';
+import { addStudioLight, disposeGroup, makePlate } from '../lib/stage3d.ts';
 import * as THREE from 'three';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import type { ModelPart } from '../../../shared/types.ts';
@@ -30,6 +31,8 @@ interface Props {
   captureRef?: MutableRefObject<(() => string | null) | null>;
   /** Called each time a model has loaded and is on screen. */
   onReady?: () => void;
+  /** Something else covers it: it stops drawing, but a capture still works. */
+  paused?: boolean;
 }
 
 interface Stage {
@@ -46,57 +49,13 @@ interface Stage {
   resize: () => void;
 }
 
-/** A colour token from the page (tokens.css), so the plate follows the theme. */
-function token(el: Element, name: string, fallback: string): THREE.Color {
-  const value = getComputedStyle(el).getPropertyValue(name).trim();
-  return new THREE.Color(/^#[0-9a-f]{3,8}$/i.test(value) ? value.slice(0, 7) : fallback);
-}
-
-function makePlate(x: number, y: number, el: Element): THREE.Group {
-  const lines = token(el, '--line-strong', '#8C8174');
-  const fillColor = token(el, '--line', '#E2D9CB');
-  const g = new THREE.Group();
-  const step = 10;
-  const pts: number[] = [];
-  for (let i = -x / 2; i <= x / 2 + 0.01; i += step) pts.push(i, -y / 2, 0, i, y / 2, 0);
-  for (let j = -y / 2; j <= y / 2 + 0.01; j += step) pts.push(-x / 2, j, 0, x / 2, j, 0);
-  const grid = new THREE.BufferGeometry();
-  grid.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  g.add(new THREE.LineSegments(grid, new THREE.LineBasicMaterial({ color: lines, transparent: true, opacity: 0.3 })));
-
-  const outline = new THREE.BufferGeometry().setFromPoints([
-    new THREE.Vector3(-x / 2, -y / 2, 0),
-    new THREE.Vector3(x / 2, -y / 2, 0),
-    new THREE.Vector3(x / 2, y / 2, 0),
-    new THREE.Vector3(-x / 2, y / 2, 0),
-    new THREE.Vector3(-x / 2, -y / 2, 0),
-  ]);
-  g.add(new THREE.Line(outline, new THREE.LineBasicMaterial({ color: lines, transparent: true, opacity: 0.9 })));
-
-  const fill = new THREE.Mesh(
-    new THREE.PlaneGeometry(x, y),
-    new THREE.MeshBasicMaterial({ color: fillColor, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }),
-  );
-  fill.position.z = -0.05;
-  g.add(fill);
-  return g;
-}
-
-function disposeGroup(g: THREE.Object3D) {
-  g.traverse((o) => {
-    const m = o as THREE.Mesh;
-    m.geometry?.dispose();
-    const mat = m.material as THREE.Material | THREE.Material[] | undefined;
-    if (Array.isArray(mat)) mat.forEach((x) => x.dispose());
-    else mat?.dispose();
-  });
-}
-
-export function ModelViewer({ url, geometry, color, plate, captureRef, onReady, autoRotate = false, zoom = true, fit = 1.05, aim = 0.5, shift, layout, parts }: Props) {
+export function ModelViewer({ url, geometry, color, plate, captureRef, onReady, autoRotate = false, zoom = true, fit = 1.05, aim = 0.5, shift, layout, parts, paused = false }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Stage | null>(null);
   const shiftRef = useRef(shift);
   shiftRef.current = shift;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
   const layoutKey = JSON.stringify([layout ?? null, layout && plate]);
   const arranged = useRef(layoutKey);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -168,16 +127,7 @@ export function ModelViewer({ url, geometry, color, plate, captureRef, onReady, 
     camera.up.set(0, 0, 1); // printers are Z-up
     camera.position.set(150, -220, 160);
 
-    // Soft studio light: no environment map, no floor reflection.
-    const hemi = new THREE.HemisphereLight(0xffffff, 0x6b6157, 1.4);
-    hemi.position.set(0, 0, 1);
-    scene.add(hemi);
-    const key = new THREE.DirectionalLight(0xffffff, 1.6);
-    key.position.set(1, -1.4, 2.2);
-    scene.add(key);
-    const rim = new THREE.DirectionalLight(0xffffff, 0.6);
-    rim.position.set(-1.5, 1.2, 0.8);
-    scene.add(rim);
+    addStudioLight(scene);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -204,7 +154,7 @@ export function ModelViewer({ url, geometry, color, plate, captureRef, onReady, 
     let frame = 0;
     const loop = () => {
       frame = requestAnimationFrame(loop);
-      if (!onScreen) return;
+      if (!onScreen || pausedRef.current) return;
       controls.update();
       renderer.render(scene, camera);
     };

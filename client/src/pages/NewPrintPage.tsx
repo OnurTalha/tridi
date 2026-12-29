@@ -7,6 +7,7 @@ import { useToast } from '../lib/toast.tsx';
 import { autoPickFilaments } from '../lib/color.ts';
 import { pct, t, tm, tr } from '../lib/i18n.tsx';
 import { clock, decimal, duration, fileSize, grams, mm, money, relative, titleFromFilename } from '../lib/format.ts';
+import { LayerViewer } from '../components/LayerViewer.tsx';
 import { ModelViewer } from '../components/ModelViewer.tsx';
 import { platesFor } from '../../../shared/plates.ts';
 import { availabilityText } from '../components/PrinterCard.tsx';
@@ -86,6 +87,7 @@ export function NewPrintPage() {
   const [refreshKey, setRefreshKey] = useState(0);
   const captureRef = useRef<(() => string | null) | null>(null);
   const [changingProfile, setChangingProfile] = useState(false);
+  const [view, setView] = useState<'model' | 'layers' | null>(null);
 
   // Draft autosave
   const [saveState, setSaveState] = useState<SaveState>('idle');
@@ -490,6 +492,14 @@ export function NewPrintPage() {
   // Across several plates the overall size says nothing; the largest part does.
   const size = mesh && (layout ? largestPart(mesh.partList!) : mesh.size);
   const slicing = quote?.slicing.status === 'queued' || quote?.slicing.status === 'running';
+  // Once it's sliced, the preview can show the layers too. A file with no picture of its own starts with them.
+  const hasPicture = analysis!.hasPreview || upload.hasThumbnail;
+  const canShowLayers = !mw && !!printer && (!!quote?.layers || slicing);
+  const showLayers = canShowLayers && (view ?? (hasPicture ? 'model' : 'layers')) === 'layers';
+  const toolColors = Array.from({ length: Math.max(1, ...slots.map((s) => s.slot)) }, (_, i) => {
+    const slot = slots.find((s) => s.slot === i + 1);
+    return (slot && (spools.find((f) => f.id === picks[slot.slot])?.colorHex ?? slot.color)) || primaryHex;
+  });
   const estimate = !quote
     ? '—'
     : quote.approximate
@@ -525,67 +535,86 @@ export function NewPrintPage() {
             <MakerWorldPanel upload={upload} pick={mw} colours={analysis!.slots.length} estimate={estimate} onChange={() => setChangingProfile(true)} />
           ) : (
             <>
-          {analysis!.hasPreview ? (
-            <ModelViewer
-              url={`/api/uploads/${upload.id}/preview`}
-              color={primaryHex}
-              plate={printer ? { x: printer.buildX, y: printer.buildY } : undefined}
-              layout={layout}
-              parts={mesh?.partList}
-              captureRef={captureRef}
-              onReady={() => setViewerReadyFor(upload.id)}
-            />
-          ) : upload.hasThumbnail ? (
-            <div className="viewer-thumb">
-              <img src={`/api/uploads/${upload.id}/thumbnail`} alt={t('Plate preview')} />
-            </div>
-          ) : (
-            <div className="viewer-thumb muted stack" style={{ alignItems: 'center' }}>
-              <IconCube size={40} />
-              <span>{t('No 3D preview for G-code files')}</span>
-            </div>
-          )}
-          <div className="card card-tight stack">
-            <div className="row-between">
-              <span className="fig-sm" style={{ overflowWrap: 'anywhere' }}>
-                {upload.filename}
-              </span>
-              <span className="fig-sm muted nowrap">{fileSize(upload.size)}</span>
-            </div>
-            <div className="facts">
-              {size && (
-                <div className="fact">
-                  <div className="label">{layout ? t('Largest part (mm)') : t('Size (mm)')}</div>
-                  <div className="value fig">
-                    {mm(size[0])} × {mm(size[1])} × {mm(size[2])}
+              {canShowLayers && hasPicture && (
+                <Segmented
+                  value={showLayers ? 'layers' : 'model'}
+                  options={[
+                    { value: 'model', label: analysis!.hasPreview ? t('Model') : t('Picture') },
+                    { value: 'layers', label: t('Layers') },
+                  ]}
+                  onChange={setView}
+                  label={t('Preview')}
+                />
+              )}
+              <div className="preview-stack">
+                <div className={showLayers ? 'covered' : undefined}>
+                  {analysis!.hasPreview ? (
+                    <ModelViewer
+                      url={`/api/uploads/${upload.id}/preview`}
+                      color={primaryHex}
+                      plate={printer ? { x: printer.buildX, y: printer.buildY } : undefined}
+                      layout={layout}
+                      parts={mesh?.partList}
+                      captureRef={captureRef}
+                      onReady={() => setViewerReadyFor(upload.id)}
+                      paused={showLayers}
+                    />
+                  ) : upload.hasThumbnail ? (
+                    <div className="viewer-thumb">
+                      <img src={`/api/uploads/${upload.id}/thumbnail`} alt={t('Plate preview')} />
+                    </div>
+                  ) : (
+                    <div className="viewer-thumb muted stack" style={{ alignItems: 'center' }}>
+                      <IconCube size={40} />
+                      <span>{t('No 3D preview for G-code files')}</span>
+                    </div>
+                  )}
+                </div>
+                {showLayers && (
+                  <LayerViewer key={upload.id} uploadId={upload.id} of={quote?.layers ?? null} colors={toolColors} bed={{ x: printer.buildX, y: printer.buildY }} />
+                )}
+              </div>
+              <div className="card card-tight stack">
+                <div className="row-between">
+                  <span className="fig-sm" style={{ overflowWrap: 'anywhere' }}>
+                    {upload.filename}
+                  </span>
+                  <span className="fig-sm muted nowrap">{fileSize(upload.size)}</span>
+                </div>
+                <div className="facts">
+                  {size && (
+                    <div className="fact">
+                      <div className="label">{layout ? t('Largest part (mm)') : t('Size (mm)')}</div>
+                      <div className="value fig">
+                        {mm(size[0])} × {mm(size[1])} × {mm(size[2])}
+                      </div>
+                    </div>
+                  )}
+                  {layout && (
+                    <div className="fact">
+                      <div className="label">{t('Plates')}</div>
+                      <div className="value fig">{layout.plates.length}</div>
+                    </div>
+                  )}
+                  {mesh && mesh.parts > 1 && (
+                    <div className="fact">
+                      <div className="label">{t('Parts')}</div>
+                      <div className="value fig">{mesh.parts}</div>
+                    </div>
+                  )}
+                  <div className="fact">
+                    <div className="label">{t('Colours')}</div>
+                    <div className="value fig">{slots.length}</div>
+                  </div>
+                  <div className="fact">
+                    <div className="label">{t('Estimate')}</div>
+                    <div className="value">
+                      {estimate}
+                    </div>
                   </div>
                 </div>
-              )}
-              {layout && (
-                <div className="fact">
-                  <div className="label">{t('Plates')}</div>
-                  <div className="value fig">{layout.plates.length}</div>
-                </div>
-              )}
-              {mesh && mesh.parts > 1 && (
-                <div className="fact">
-                  <div className="label">{t('Parts')}</div>
-                  <div className="value fig">{mesh.parts}</div>
-                </div>
-              )}
-              <div className="fact">
-                <div className="label">{t('Colours')}</div>
-                <div className="value fig">{slots.length}</div>
+                {analysis!.warnings.length > 0 && <Issues issues={analysis!.warnings.map((message) => ({ level: 'warning' as const, message }))} />}
               </div>
-              <div className="fact">
-                <div className="label">{t('Estimate')}</div>
-                <div className="value">
-                  {estimate}
-                </div>
-              </div>
-            </div>
-            {analysis!.warnings.length > 0 && <Issues issues={analysis!.warnings.map((message) => ({ level: 'warning' as const, message }))} />}
-          </div>
             </>
           )}
         </div>

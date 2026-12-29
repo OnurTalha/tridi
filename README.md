@@ -5,6 +5,7 @@ A self-hosted web app that lets family and friends send print requests to your 3
 People paste a **MakerWorld link**, or upload their own model. Before they confirm, they see:
 
 - a **3D preview** on your printer's build plate, in the filament colour they picked (for uploaded files; a MakerWorld print shows the designer's pictures)
+- the **sliced layers**, once Bambu Studio has sliced their file: plate by plate, with a slider, supports included. Files that were already sliced show them right away
 - the **exact print time and filament usage**, sliced with Bambu Studio using your printer's profile
 - **when it will be ready**, based on what the printer is doing right now and who is in the queue
 - the **price**, itemised: filament, electricity, optional machine time, markup, handling fee and rounding

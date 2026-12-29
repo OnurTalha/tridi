@@ -570,6 +570,8 @@ export interface Quote {
   approximate: boolean;
   /** Server-side slicing progress for this exact configuration. */
   slicing: { status: SliceStatus; message: string | null };
+  /** Which sliced file the layer preview can show: 'file' (the upload itself), a slice's key, or none (yet). */
+  layers: string | null;
   /** Total for all copies, including warm-up. */
   timeS: number;
   unitTimeS: number;
