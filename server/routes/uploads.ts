@@ -10,6 +10,8 @@ import { MAX_UPLOAD_BYTES } from '../config.ts';
 import { HttpError, badRequest, bodyOf, forbidden, notFound, num, str } from '../http.ts';
 import { analyzeModel, detectFormat, extensionFor } from '../analysis/index.ts';
 import { uploadDir } from '../repo.ts';
+import { layersFile, platesWithLayers } from '../layers.ts';
+import { slicedFilePath } from '../slicer/index.ts';
 import { getMakerWorldModel, imageType, makerWorldAnalysis, parseMakerWorldLink, saveMakerWorldImage } from '../makerworld.ts';
 import { DRAFT_DAYS } from '../../shared/presets.ts';
 import type { DraftSummary, ModelAnalysis, ModelFormat, PrintDraft, PrintSettings, UploadInfo } from '../../shared/types.ts';
@@ -293,6 +295,29 @@ uploadsRouter.get('/:id/preview', requireUser, (req, res) => {
   const file = row.format === 'stl' ? originalPath(row) : path.join(uploadDir(row.id), 'preview.stl');
   if (!fs.existsSync(file)) throw notFound('No 3D preview for this file.');
   res.setHeader('Cache-Control', 'private, max-age=86400');
+  res.type('application/octet-stream').sendFile(file);
+});
+
+/** The sliced file the layer preview reads: the upload itself, or one of its slices (`of`, from the quote). */
+function slicedSource(req: Request, res: Response): string {
+  const row = accessibleUpload(String(req.params.id), res);
+  const of = String(req.query.of ?? '');
+  let file: string | null = null;
+  if (of === 'file') file = row.format === 'gcode' || row.format === 'gcode.3mf' ? originalPath(row) : null;
+  else if (db.prepare("SELECT 1 FROM slices WHERE key = ? AND upload_id = ? AND status = 'done'").get(of, row.id)) file = slicedFilePath(row.id, of);
+  if (!file || !fs.existsSync(file)) throw notFound('No sliced file for this print.');
+  return file;
+}
+
+uploadsRouter.get('/:id/layers', requireUser, (req, res) => {
+  res.json({ plates: platesWithLayers(slicedSource(req, res)) });
+});
+
+/** One plate's layers (shared/layers.ts). */
+uploadsRouter.get('/:id/layers/:plate', requireUser, async (req, res) => {
+  const file = await layersFile(slicedSource(req, res), num(req.params.plate, 'Plate', { min: 1, max: 999, int: true }));
+  res.setHeader('Cache-Control', 'private, max-age=86400');
+  res.setHeader('Content-Encoding', 'gzip');
   res.type('application/octet-stream').sendFile(file);
 });
 

@@ -56,6 +56,8 @@ export interface QuoteContext {
   /** Exact numbers from server-side slicing, when ready. */
   slicerResult?: SlicedInfo | null;
   slicing: Quote['slicing'];
+  /** Which sliced file the layer preview can show. */
+  layers: Quote['layers'];
 }
 
 const filamentArea = (diameter: number) => Math.PI * (diameter / 2) ** 2;
@@ -301,6 +303,7 @@ export function computeQuote(ctx: QuoteContext): Quote {
     source,
     approximate,
     slicing: ctx.slicing,
+    layers: ctx.layers,
     timeS: Math.round(timeS),
     unitTimeS: Math.round(unitTimeS),
     grams: round2(grams),

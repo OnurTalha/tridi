@@ -345,6 +345,12 @@ select.btn-sm { height: 32px; padding: 0 var(--space-2); font: var(--type-captio
 .viewer canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .viewer-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--ink-muted); pointer-events: none; text-align: center; padding: var(--space-5); }
 .viewer-hint { position: absolute; left: var(--space-3); bottom: var(--space-2); font: var(--type-caption); color: var(--ink-muted); pointer-events: none; }
+/* The model stays underneath the layers, at its size, so it can still be captured for the thumbnail. */
+.preview-stack { display: grid; }
+.preview-stack > * { grid-area: 1 / 1; min-width: 0; }
+.preview-stack > .covered { visibility: hidden; }
+.layers { display: flex; flex-direction: column; gap: var(--space-4); }
+.viewer.waiting canvas { opacity: 0.35; }
 .viewer-thumb { height: 420px; border-radius: var(--radius-lg); border: 1px solid var(--line); background: var(--sunken); display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .viewer-thumb img { max-height: 100%; object-fit: contain; }
 @media (max-width: 560px) { .viewer, .viewer-thumb { height: 300px; } }

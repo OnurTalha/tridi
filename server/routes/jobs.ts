@@ -66,6 +66,7 @@ function quoteFor(b: Body, res: Response) {
     app: getSettings(),
     slicerResult: slice.result,
     slicing: { status: slice.status, message: slice.message },
+    layers: info.analysis.format === 'gcode' || info.analysis.format === 'gcode.3mf' ? 'file' : slice.status === 'done' ? slice.key : null,
   });
   return { upload, info, printer, settings, quantity, slotFilaments, quote, sliceKey: slice.status === 'done' ? slice.key : null };
 }
