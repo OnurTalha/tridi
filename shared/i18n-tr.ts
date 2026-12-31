@@ -329,7 +329,7 @@ export const TR: Record<string, string> = {
   'Exact (sliced by Bambu Studio)': 'Kesin (Bambu Studio ile dilimlendi)',
   'Calculating exact numbers…': 'Kesin rakamlar hesaplanıyor…',
   Summary: 'Özet',
-  "Slicing with your printer's settings for the exact time, filament and price. This usually takes a few seconds.":
+  "Slicing with the printer's settings for the exact time, filament and price. This usually takes a few seconds.":
     'Kesin süre, filament ve fiyat için yazıcının ayarlarıyla dilimleniyor. Genellikle birkaç saniye sürer.',
   'Print time': 'Baskı süresi',
   'Correct time': 'Süreyi düzelt',
@@ -868,7 +868,7 @@ export const TR: Record<string, string> = {
   'Print profile': 'Baskı profili',
   'Profile': 'Profil',
   'Each profile might be set up differently: parts, colours and settings.': 'Her profil farklı hazırlanmış olabilir: parçalar, renkler ve ayarlar.',
-  'For your {printer}': '{printer} yazıcın için',
+  'Suitable for {printer}': '{printer} için uygun',
   'Made for {printer}': '{printer} için hazırlanmış',
   'Made for': 'Hazırlandığı yazıcı',
   '{n} plates': '{n} plaka',

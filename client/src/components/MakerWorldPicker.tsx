@@ -24,11 +24,11 @@ export const madeFor = (profile: { printer: string | null }, printers: Pick<Prin
 /** The colours a profile or plate uses, once each. */
 const colorsOf = (plates: MakerWorldPlate[]) => [...new Set(plates.flatMap((p) => p.filaments.map((f) => f.color)).filter(Boolean))];
 
-/** MakerWorld's version of a profile for your printers, when the profile was made for another one. */
+/** MakerWorld's version of a profile for the printers here, when the profile was made for another one. */
 const versionOf = (profile: MakerWorldProfile, printers: Pick<Printer, 'model' | 'nozzle'>[]) =>
   madeFor(profile, printers) ? undefined : printers.map((p) => versionFor(profile.versions, p)).find(Boolean);
 
-/** Profiles made for your printers first, then ones with numbers for them; in each, MakerWorld's default first, then its order. */
+/** Profiles made for the printers here first, then ones with numbers for them; in each, MakerWorld's default first, then its order. */
 export function sortProfiles(model: MakerWorldModel, printers: Pick<Printer, 'model' | 'nozzle'>[]): MakerWorldProfile[] {
   const rank = (p: MakerWorldProfile) => (madeFor(p, printers) ? 0 : versionOf(p, printers) ? 2 : 4) + (p.isDefault ? 0 : 1);
   return model.profiles.map((p, i) => ({ p, i })).sort((a, b) => rank(a.p) - rank(b.p) || a.i - b.i).map((x) => x.p);
@@ -94,7 +94,7 @@ export function MakerWorldPicker({
                     <span className="mw-meta">
                       {p.printer &&
                         (madeFor(p, printers) ? (
-                          <Badge tone="done">{t('For your {printer}', { printer: p.printer })}</Badge>
+                          <Badge tone="done">{t('Suitable for {printer}', { printer: p.printer })}</Badge>
                         ) : (
                           <span className="small muted">{t('Made for {printer}', { printer: p.printer })}</span>
                         ))}

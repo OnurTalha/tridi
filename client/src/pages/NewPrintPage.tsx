@@ -1223,7 +1223,7 @@ function QuoteSummary(props: {
       {slicing && (
         <div className="slicing-note">
           <span className="spinner" />
-          <span>{t("Slicing with your printer's settings for the exact time, filament and price. This usually takes a few seconds.")}</span>
+          <span>{t("Slicing with the printer's settings for the exact time, filament and price. This usually takes a few seconds.")}</span>
         </div>
       )}
 
