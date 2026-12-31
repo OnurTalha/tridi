@@ -26,8 +26,10 @@ export function materialMatches(want: string | null | undefined, have: string): 
 
 /** Base polymer of a material name: "PLA Matte" -> "PLA", "PETG-CF" -> "PETG". */
 export function baseMaterial(material: string): string {
-  const m = material.toUpperCase().match(/PETG|PCTG|PLA|ABS|ASA|TPU|PC|PA\d*|PVA|HIPS|PET|PP|PE/);
-  return m ? m[0] : material.toUpperCase();
+  const name = material.toUpperCase();
+  // Whole words first, so "Sparkle PLA" isn't taken for PA.
+  const m = name.match(/\b(?:PETG|PCTG|PLA|ABS|ASA|TPU|PC|PA\d*|PVA|HIPS|PET|PP|PE)(?![A-Z0-9])/) ?? name.match(/PETG|PCTG|PLA|ABS|ASA|TPU|PC|PA\d*|PVA|HIPS|PET|PP|PE/);
+  return m ? m[0] : name;
 }
 
 /** Plain colour names for spools whose maker gives none (English; the app translates them). */

@@ -182,7 +182,7 @@ export function LayerViewer({ uploadId, of, colors, bed }: Props) {
 
   const z = shown?.header.layers[layer - 1]?.z ?? 0;
   return (
-    <div className="layers">
+    <div className="layer-view">
       <div className={`viewer ${loading || error ? 'waiting' : ''}`} ref={hostRef}>
         {error ? (
           <div className="viewer-overlay">{error}</div>
