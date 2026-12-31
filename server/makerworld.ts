@@ -18,6 +18,9 @@ const BASE = (process.env.MAKERWORLD_URL || 'https://makerworld.com').replace(/\
 const PUBLIC = 'https://makerworld.com';
 const CACHE_MS = 10 * 60_000;
 const TIMEOUT_MS = 12_000;
+/** For "MakerWorld has a problem". Not 502 or 504: Cloudflare replaces those with a page of its own, so people wouldn't see our message. */
+const UPSTREAM_FAILED = 424;
+const RETRY_MS = 1500;
 const MAX_JSON = 8 * 1024 * 1024;
 const MAX_IMAGE = 5 * 1024 * 1024;
 
@@ -48,34 +51,50 @@ function get(url: string, max: number): Promise<{ status: number; type: string; 
   });
 }
 
+/** Asks MakerWorld for a model, with a second try when it says it's briefly unavailable. */
+async function readModel(designId: number): Promise<MakerWorldModel> {
+  const url = `${BASE}/api/v1/design-service/design/${designId}`;
+  let res: Awaited<ReturnType<typeof get>>;
+  try {
+    res = await get(url, MAX_JSON);
+    if (res.status >= 500) {
+      await new Promise((r) => setTimeout(r, RETRY_MS));
+      res = await get(url, MAX_JSON);
+    }
+  } catch (err) {
+    console.warn(`[makerworld] model ${designId}: ${(err as Error).message}`);
+    throw new HttpError(UPSTREAM_FAILED, "Couldn't reach MakerWorld. Try again in a minute, or download the file from MakerWorld and upload it.");
+  }
+  if (res.status === 404) throw notFound("That MakerWorld model wasn't found. Check the link, or upload the file instead.");
+  let raw: unknown = null;
+  try {
+    if (res.status === 200 && res.type.includes('json')) raw = JSON.parse(res.body.toString('utf8'));
+  } catch {
+    /* not JSON */
+  }
+  if (!raw || typeof raw !== 'object') {
+    const start = res.body.toString('utf8', 0, 300).replace(/\s+/g, ' ').trim();
+    console.warn(`[makerworld] model ${designId}: HTTP ${res.status} ${res.type} ${start}`);
+    throw new HttpError(UPSTREAM_FAILED, "MakerWorld didn't share this model's details right now. Try again in a minute, or download the file from MakerWorld and upload it.");
+  }
+  return normalize(raw as Raw, designId);
+}
+
 const cache = new Map<number, { at: number; model: MakerWorldModel }>();
 
-/** The model's details and print profiles (cached for a few minutes). */
+/** The model's details and print profiles (cached for a few minutes, or longer while MakerWorld has a problem). */
 export async function getMakerWorldModel(designId: number, linkedProfileId: number | null = null): Promise<MakerWorldModel> {
   const hit = cache.get(designId);
   let model = hit && Date.now() - hit.at < CACHE_MS ? hit.model : null;
   if (!model) {
-    let res: Awaited<ReturnType<typeof get>>;
     try {
-      res = await get(`${BASE}/api/v1/design-service/design/${designId}`, MAX_JSON);
+      model = await readModel(designId);
+      cache.set(designId, { at: Date.now(), model });
+      if (cache.size > 200) cache.delete(cache.keys().next().value!);
     } catch (err) {
-      console.warn(`[makerworld] model ${designId}: ${(err as Error).message}`);
-      throw new HttpError(502, "Couldn't reach MakerWorld. Try again in a minute, or download the file from MakerWorld and upload it.");
+      if (!hit || !(err instanceof HttpError) || err.status !== UPSTREAM_FAILED) throw err;
+      model = hit.model;
     }
-    if (res.status === 404) throw notFound("That MakerWorld model wasn't found. Check the link, or upload the file instead.");
-    let raw: unknown = null;
-    try {
-      if (res.status === 200 && res.type.includes('json')) raw = JSON.parse(res.body.toString('utf8'));
-    } catch {
-      /* not JSON */
-    }
-    if (!raw || typeof raw !== 'object') {
-      console.warn(`[makerworld] model ${designId}: HTTP ${res.status} ${res.type}`);
-      throw new HttpError(502, "MakerWorld didn't share this model's details right now. Try again in a minute, or download the file from MakerWorld and upload it.");
-    }
-    model = normalize(raw as Raw, designId);
-    cache.set(designId, { at: Date.now(), model });
-    if (cache.size > 200) cache.delete(cache.keys().next().value!);
   }
   const linked = linkedProfileId !== null && model.profiles.some((p) => p.id === linkedProfileId) ? linkedProfileId : null;
   return { ...model, linkedProfileId: linked };

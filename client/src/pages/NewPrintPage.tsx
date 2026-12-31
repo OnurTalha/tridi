@@ -830,10 +830,11 @@ function LinkCard({ onLink }: { onLink: (link: string) => void }) {
   );
 }
 
-/** Loads a MakerWorld model's profiles; null while loading. */
+/** Loads a MakerWorld model's profiles; null while loading. `retry` asks again after an error. */
 function useMakerWorldModel(link: string) {
   const [model, setModel] = useState<MakerWorldModel | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let cancelled = false;
     setModel(null);
@@ -844,8 +845,8 @@ function useMakerWorldModel(link: string) {
     return () => {
       cancelled = true;
     };
-  }, [link]);
-  return { model, error };
+  }, [link, attempt]);
+  return { model, error, retry: () => setAttempt((n) => n + 1) };
 }
 
 /** Step 1b: which profile and plates to print. Skipped when the model has only one of each. */
@@ -860,7 +861,7 @@ function MakerWorldStep({
   onBack: () => void;
   onCreated: (info: UploadInfo) => void;
 }) {
-  const { model, error: loadError } = useMakerWorldModel(link);
+  const { model, error: loadError, retry } = useMakerWorldModel(link);
   const [choice, setChoice] = useState<MakerWorldChoice | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -908,6 +909,11 @@ function MakerWorldStep({
           <p className="small muted fig-sm" style={{ overflowWrap: 'anywhere' }}>
             {link}
           </p>
+          <div>
+            <button className="btn btn-primary" onClick={() => (loadError || !model ? retry() : choice && void create(choice))}>
+              {t('Try again')}
+            </button>
+          </div>
         </div>
       </>
     );
@@ -1047,7 +1053,7 @@ function ChangeProfile({
   onClose: () => void;
   onSaved: (info: UploadInfo) => void;
 }) {
-  const { model, error: loadError } = useMakerWorldModel(pick.url);
+  const { model, error: loadError, retry } = useMakerWorldModel(pick.url);
   const [choice, setChoice] = useState<MakerWorldChoice | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -1085,7 +1091,14 @@ function ChangeProfile({
       }
     >
       {loadError ? (
-        <ErrorNote>{loadError}</ErrorNote>
+        <div className="stack">
+          <ErrorNote>{loadError}</ErrorNote>
+          <div>
+            <button className="btn" onClick={retry}>
+              {t('Try again')}
+            </button>
+          </div>
+        </div>
       ) : !model || !choice ? (
         <Loading />
       ) : (
