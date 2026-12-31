@@ -9,7 +9,8 @@ import { computeSchedule } from '../schedule.ts';
 import { computeQuote } from '../estimate.ts';
 import { getSettings } from '../settings.ts';
 import { sliceFor, slicedFilePath } from '../slicer/index.ts';
-import { cancelJob, completeJob, failJob, rejectJob, requeueJob, startJob } from '../jobs-service.ts';
+import { cancelJob, completeJob, failJob, rejectJob, requeueJob } from '../jobs-service.ts';
+import { answerUnknown, startByHand, unknownPrints } from '../runs.ts';
 import { answerChange, costFor, readNumbers, sendChange, withdrawChange } from '../changes.ts';
 import { notifyRequested } from '../notify.ts';
 import { jobTag } from '../tracker.ts';
@@ -98,6 +99,19 @@ function accessibleJob(id: number, res: Response): Job {
   return job;
 }
 
+// ---------- prints Tridi can't match to a request by name ----------
+
+jobsRouter.get('/unknown', requireAdmin, (_req, res) => {
+  res.json(unknownPrints());
+});
+
+/** The owner's answer: { jobId } of the request it is, or { jobId: null } for a print of their own. */
+jobsRouter.post('/unknown/:id', requireAdmin, (req, res) => {
+  const b = bodyOf(req);
+  const jobId = b.jobId === null ? null : num(b.jobId, 'Request', { int: true, min: 1 });
+  res.json({ job: answerUnknown(idParam(req), jobId) });
+});
+
 jobsRouter.get('/:id', requireUser, (req, res) => {
   res.json(accessibleJob(idParam(req), res));
 });
@@ -141,8 +155,8 @@ jobsRouter.post('/', requireUser, (req, res) => {
     const r = db
       .prepare(
         `INSERT INTO jobs (user_id, upload_id, printer_id, title, notes, source_url, settings, quantity,
-                           est_time_s, est_grams, estimate_source, cost, price, slice_key)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                           est_time_s, est_grams, estimate_source, cost, price, slice_key, plates)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         user.id,
@@ -159,6 +173,8 @@ jobsRouter.post('/', requireUser, (req, res) => {
         JSON.stringify(q.quote.cost),
         q.quote.cost.total,
         q.sliceKey,
+        // Copies of a single plate often go on that plate together, so those count as one print.
+        q.quote.plates > 1 ? q.quote.plates * q.quantity : 1,
       );
     const id = Number(r.lastInsertRowid);
     const ins = db.prepare(
@@ -188,7 +204,7 @@ jobsRouter.post('/:id/start', requireAdmin, (req, res) => {
   const job = accessibleJob(idParam(req), res);
   const b = bodyOf(req);
   const printerId = b.printerId !== undefined ? num(b.printerId, 'Printer', { int: true }) : job.printerId;
-  res.json(startJob(job, printerId));
+  res.json(startByHand(job, printerId));
 });
 
 jobsRouter.post('/:id/complete', requireAdmin, (req, res) => {

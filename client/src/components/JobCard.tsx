@@ -90,6 +90,13 @@ export function JobCard({ job, showUser, actions, highlight }: { job: Job; showU
             <span className="small muted figs">
               {tr('Done around <b>{time}</b> ({rel})', { time: clock(s.endAt), rel: relative(s.endAt) })}
             </span>
+            {job.plates && (
+              <span className="small muted figs">
+                {job.plates.waiting
+                  ? t('{done} of {total} plates done. The next one hasn’t started yet.', { done: job.plates.done, total: job.plates.total })
+                  : t('Printing plate {n} of {total}', { n: job.plates.done + 1, total: job.plates.total })}
+              </span>
+            )}
           </div>
         )}
         {job.status === 'queued' && (

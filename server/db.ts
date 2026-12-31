@@ -206,6 +206,16 @@ const migrations: string[] = [
   `
   ALTER TABLE jobs ADD COLUMN change TEXT;
   `,
+  // v9: requests with several plates. Each plate is a print of its own on the printer, so a request
+  // counts how many it needs (plates) and where it is (plate_state, JSON: PlateState in repo.ts).
+  // own: the owner said this run is their own print, so the queue doesn't ask about it again.
+  `
+  ALTER TABLE jobs ADD COLUMN plates INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE jobs ADD COLUMN plate_state TEXT;
+  ALTER TABLE printer_runs ADD COLUMN own INTEGER NOT NULL DEFAULT 0;
+  UPDATE jobs SET plates = quantity * (SELECT json_extract(u.analysis, '$.sliced.plates') FROM uploads u WHERE u.id = jobs.upload_id)
+    WHERE upload_id IN (SELECT id FROM uploads WHERE json_extract(analysis, '$.sliced.plates') > 1);
+  `,
 ];
 
 const { user_version: current } = db.prepare('PRAGMA user_version').get() as { user_version: number };

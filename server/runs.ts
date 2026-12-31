@@ -6,14 +6,21 @@
  *
  * Like the request tracker, it only acts on what it sees, and it keeps working across restarts:
  * a run still open when the app starts again is continued, or closed if the printer moved on.
+ *
+ * Some of these are requests after all: a print opened from MakerWorld has no request number in its
+ * name, and plates can have names of their own. While such a request waits, the queue asks the owner
+ * whether the run is that request (unknownPrints), and the answer hands the run to the tracker.
  */
 import { db, nowIso, tx } from './db.ts';
 import { isBusy, liveEvents, type Transition } from './bambu.ts';
 import { liveWithMatches } from './ams.ts';
-import { matchQueuedJob, printingOn } from './tracker.ts';
+import { follow, matchQueuedJob, normName, printingOn } from './tracker.ts';
+import { finishPlate, plateStarted, requireJob, startJob } from './jobs-service.ts';
+import { getJob, listJobs } from './repo.ts';
+import { getSettings } from './settings.ts';
 import { logSpool } from './spools.ts';
 import { badRequest, conflict, notFound, num, type Body } from './http.ts';
-import type { PrinterRun, RunSpool } from '../shared/types.ts';
+import type { Job, PrinterRun, RunSpool, UnknownPrint } from '../shared/types.ts';
 
 interface RunRow {
   id: number;
@@ -27,6 +34,8 @@ interface RunRow {
   progress: number | null;
   status: PrinterRun['status'];
   spools: string;
+  /** 1 once the owner said it's their own print. */
+  own: number;
 }
 
 const parseSpools = (s: string): RunSpool[] => {
@@ -46,6 +55,7 @@ function openRun(printerId: number): RunRow | undefined {
 
 /** The print belongs to a request, which the request tracker (or the owner) takes the filament for. */
 function isRequest(t: Transition): boolean {
+  // The tracker has seen it first, so a request it recognised is the one the printer is on.
   return !!(printingOn(t.printerId) ?? matchQueuedJob(t.printerId, t.jobName) ?? matchQueuedJob(t.printerId, t.fileName));
 }
 
@@ -116,6 +126,108 @@ export function startRunTracker(): void {
       console.error('[runs]', err);
     }
   });
+}
+
+// ---------- is it a request after all? ----------
+
+/** Whether the owner may say that this run is (a plate of) this request. */
+function couldBe(run: RunRow, job: Job): boolean {
+  if (run.own || run.printer_id === null || job.printerId !== run.printer_id || job.change) return false;
+  const printing = run.status === 'running';
+  if (!printing && !(run.status === 'to_count' && run.outcome === 'finished')) return false;
+  // A request sent after the print started can't be it.
+  if (run.started_at && Date.parse(job.createdAt) > Date.parse(run.started_at)) return false;
+  if (job.status === 'printing') {
+    if (!job.plates) return false;
+    return printing ? job.plates.waiting : job.plates.done + (job.plates.waiting ? 0 : 1) < job.plates.total;
+  }
+  // Files from the queue have the request's number in their name; only MakerWorld prints come without one.
+  if (job.status !== 'queued' || !job.makerworld) return false;
+  // Two requests can't be printing on one printer, but one that's finished can still be closed.
+  return !printingOn(run.printer_id) || (!printing && !job.plates);
+}
+
+const alike = (run: RunRow, job: Job): boolean => {
+  const name = normName(run.name);
+  return !!name && [job.title, job.makerworld?.designTitle ?? '', job.makerworld?.profileTitle ?? ''].map(normName).some((n) => !!n && (name.includes(n) || n.includes(name)));
+};
+
+/** Prints without a request that may be one of those waiting, newest first. */
+export function unknownPrints(): UnknownPrint[] {
+  if (!getSettings().autoTrack) return [];
+  const runs = db
+    .prepare(
+      `SELECT r.*, p.name AS printer_name FROM printer_runs r JOIN printers p ON p.id = r.printer_id
+       WHERE r.own = 0 AND (r.status = 'running' OR (r.status = 'to_count' AND r.outcome = 'finished')) ORDER BY r.id DESC LIMIT 20`,
+    )
+    .all() as unknown as RunRow[];
+  if (!runs.length) return [];
+  // In the order they're printed: a request that has started first, then the queue.
+  const jobs = listJobs({ statuses: ['printing', 'queued'] }).sort((a, b) => Number(b.status === 'printing') - Number(a.status === 'printing') || a.id - b.id);
+  return runs
+    .map((run) => ({
+      runId: run.id,
+      printerName: run.printer_name ?? '',
+      name: run.name,
+      printing: run.status === 'running',
+      jobs: jobs
+        .filter((j) => couldBe(run, j))
+        .sort((a, b) => Number(alike(run, b)) - Number(alike(run, a)))
+        .map((j) => ({ id: j.id, title: j.title, userName: j.userName, nextPlate: j.status === 'printing' })),
+    }))
+    .filter((r) => r.jobs.length > 0);
+}
+
+/** The run was the request's: the request gets its times and its filament, so there's nothing to count here. */
+function giveTo(run: RunRow, jobId: number): void {
+  let job = requireJob(jobId);
+  const began = job.status === 'queued';
+  if (run.status === 'running') {
+    if (began) job = startJob(job, run.printer_id);
+    follow(job, run.name);
+  } else {
+    if (began && job.plates) job = startJob(job, run.printer_id);
+    if (job.plates?.waiting || began) plateStarted(job, run.name);
+    const waiting = began || !!job.plates?.waiting;
+    job = finishPlate(requireJob(jobId), waiting);
+    if (job.status === 'completed') db.prepare('UPDATE jobs SET finished_at = COALESCE(?, finished_at) WHERE id = ?').run(run.ended_at, jobId);
+  }
+  if (began && run.started_at) db.prepare('UPDATE jobs SET started_at = ? WHERE id = ?').run(run.started_at, jobId);
+  db.prepare("UPDATE printer_runs SET status = 'skipped' WHERE id = ?").run(run.id);
+}
+
+/** The owner says which request a run is, or that it's their own print (null). */
+export function answerUnknown(runId: number, jobId: number | null): Job | null {
+  const run = requireRun(runId);
+  if (jobId === null) {
+    db.prepare('UPDATE printer_runs SET own = 1 WHERE id = ?').run(run.id);
+    return null;
+  }
+  if (!couldBe(run, requireJob(jobId))) throw conflict("That print can't be this request any more. Reload the page to see what changed.");
+  giveTo(run, jobId);
+  // Its other plates have the same name, so they don't need an answer of their own.
+  const name = normName(run.name);
+  const others = db.prepare("SELECT * FROM printer_runs WHERE printer_id = ? AND own = 0 AND status IN ('running', 'to_count') ORDER BY id").all(run.printer_id) as unknown as RunRow[];
+  for (const other of others) {
+    const job = getJob(jobId);
+    if (name && job?.status === 'printing' && normName(other.name) === name && couldBe(other, job)) giveTo(other, jobId);
+  }
+  return getJob(jobId);
+}
+
+/** The owner starts a request in the queue. If the printer is already printing something Tridi couldn't place, that's it. */
+export function startByHand(job: Job, printerId: number | null): Job {
+  const started = startJob(job, printerId);
+  const live = liveWithMatches(started.printerId!);
+  if (!live?.connected || !isBusy(live.state)) return started;
+  const run = openRun(started.printerId!);
+  if (run && (run.own || (run.started_at && Date.parse(job.createdAt) > Date.parse(run.started_at)))) return started;
+  follow(started, run?.name ?? live.jobName);
+  if (run) {
+    db.prepare("UPDATE printer_runs SET status = 'skipped' WHERE id = ?").run(run.id);
+    if (run.started_at) db.prepare('UPDATE jobs SET started_at = ? WHERE id = ?').run(run.started_at, job.id);
+  }
+  return getJob(job.id)!;
 }
 
 // ---------- for the owner ----------

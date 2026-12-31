@@ -4,15 +4,15 @@
  */
 import { db, nowIso, tx } from './db.ts';
 import { HttpError, badRequest, conflict, num, type Body } from './http.ts';
-import { getJob, getPrinter } from './repo.ts';
-import { notifyCompleted, notifyFailed, notifyLowStock, notifyRejected, notifyStarted } from './notify.ts';
+import { getJob, getPrinter, type PlateState } from './repo.ts';
+import { notifyCompleted, notifyFailed, notifyLowStock, notifyPlateStopped, notifyRejected, notifyStarted } from './notify.ts';
 import { logSpool } from './spools.ts';
 import type { Job, JobStatus } from '../shared/types.ts';
 
-/** Every new status also ends a wait for an answer about new details (changes.ts). */
+/** Every new status also ends a wait for an answer about new details (changes.ts), and starts counting plates from zero. */
 function setStatus(id: number, status: JobStatus, extra: Record<string, string | number | null> = {}) {
   const cols = Object.keys(extra);
-  db.prepare(`UPDATE jobs SET status = ?, change = NULL, updated_at = ?${cols.map((c) => `, ${c} = ?`).join('')} WHERE id = ?`).run(
+  db.prepare(`UPDATE jobs SET status = ?, change = NULL, plate_state = NULL, updated_at = ?${cols.map((c) => `, ${c} = ?`).join('')} WHERE id = ?`).run(
     status,
     nowIso(),
     ...cols.map((c) => extra[c]),
@@ -58,7 +58,8 @@ export function startJob(job: Job, printerId: number | null): Job {
   requireAnswer(job);
   const printer = printerId ? getPrinter(printerId) : null;
   if (!printer || !printer.active) throw badRequest('Assign this print to a printer first.');
-  if (db.prepare("SELECT 1 FROM jobs WHERE printer_id = ? AND status = 'printing'").get(printer.id)) {
+  // One that's between plates leaves the printer free for another.
+  if (db.prepare("SELECT 1 FROM jobs WHERE printer_id = ? AND status = 'printing' AND NOT COALESCE(plate_state ->> 'waiting', 0)").get(printer.id)) {
     throw conflict(`${printer.name} is already printing something. Finish that print first.`);
   }
   tx(() => {
@@ -95,6 +96,57 @@ export function failJob(job: Job, note: string, used: unknown, opts: { byPrinter
   });
   const updated = getJob(job.id)!;
   notifyFailed(updated, !!opts.byPrinter);
+  low.forEach(notifyLowStock);
+  return updated;
+}
+
+// ---------- requests with several plates ----------
+
+/** What the printer called the request's last plate ('' before the first). */
+export function plateName(jobId: number): string {
+  const r = db.prepare('SELECT plate_state FROM jobs WHERE id = ?').get(jobId) as { plate_state: string | null } | undefined;
+  return r?.plate_state ? (JSON.parse(r.plate_state) as PlateState).name : '';
+}
+
+function savePlates(job: Job, change: Partial<PlateState>, note = '') {
+  const state: PlateState = { done: job.plates?.done ?? 0, waiting: job.plates?.waiting ?? false, name: plateName(job.id), ...change };
+  db.prepare('UPDATE jobs SET plate_state = ?, status_note = ?, updated_at = ? WHERE id = ?').run(JSON.stringify(state), note, nowIso(), job.id);
+}
+
+/** The printer started one of the request's plates. */
+export function plateStarted(job: Job, name: string): void {
+  if (job.plates) savePlates(job, { waiting: false, name: name || plateName(job.id) });
+}
+
+/** What the printer runs now isn't the next plate after all. */
+export function plateWaiting(job: Job): void {
+  if (job.plates && !job.plates.waiting) savePlates(job, { waiting: true });
+}
+
+/** The printer finished one of the request's prints. The last one completes it. `waiting`: the next plate hasn't started yet. */
+export function finishPlate(job: Job, waiting = true): Job {
+  if (!job.plates || job.plates.done + 1 >= job.plates.total) return completeJob(job, undefined, '');
+  savePlates(job, { done: job.plates.done + 1, waiting });
+  return getJob(job.id)!;
+}
+
+/** The printer stopped a plate. The request stays open, so that plate can be printed again; what it used comes off the spools now. */
+export function stopPlate(job: Job, progress: number | null): Job {
+  const share = (progress ?? 0.5) / (job.plates?.total ?? 1);
+  const pct = progress === null ? '' : ` at ${Math.round(progress * 100)}%`;
+  const low = tx(() => {
+    const bySpool = new Map<number, number>();
+    for (const f of job.filaments) if (f.filamentId !== null) bySpool.set(f.filamentId, (bySpool.get(f.filamentId) ?? 0) + f.grams * share);
+    const l = [];
+    for (const [filamentId, grams] of bySpool) {
+      const r = grams >= 0.05 ? logSpool(filamentId, 'print', { delta: -Math.round(grams * 10) / 10, jobId: job.id }) : null;
+      if (r?.crossedLow) l.push({ colorName: r.colorName, material: r.material, remaining: r.after });
+    }
+    savePlates(job, { waiting: true }, `One plate stopped on the printer${pct}, so it has to be printed again.`);
+    return l;
+  });
+  const updated = getJob(job.id)!;
+  notifyPlateStopped(updated);
   low.forEach(notifyLowStock);
   return updated;
 }

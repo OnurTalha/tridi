@@ -99,6 +99,7 @@ export function computeQuote(ctx: QuoteContext): Quote {
   const slots: QuoteSlot[] = [];
   let unitTimeS: number;
   let timeS: number;
+  let plateCount: number;
   const mw = analysis.makerworld ?? null;
   // MakerWorld has numbers for most of the printers a profile works on, not just the one it was made for.
   const version = mw && isOtherPrinter(mw.printer, printer.model) ? versionFor(mw.versions, printer) : undefined;
@@ -113,6 +114,7 @@ export function computeQuote(ctx: QuoteContext): Quote {
 
   if (exact) {
     unitTimeS = exact.timeS;
+    plateCount = Math.max(1, exact.plates);
     // Each copy is another run of the same plate, with a changeover between runs.
     timeS = unitTimeS * quantity + (quantity - 1) * app.changeoverMinutes * 60;
     // Filament the slicer used in slots the model analysis didn't list (e.g. support material) goes to the first slot.
@@ -158,6 +160,7 @@ export function computeQuote(ctx: QuoteContext): Quote {
           return estimate(sum('volume'), sum('area'), height);
         })
       : [estimate(mesh.volume, mesh.area, mesh.size[2])];
+    plateCount = plates.length;
     const extruded = plates.reduce((s, p) => s + p.extruded, 0);
     const layers = plates.reduce((s, p) => s + p.layers, 0);
     const colorChanges = analysis.slots.length > 1 ? Math.round(layers * (analysis.slots.length - 1) * 0.5) : 0;
@@ -287,6 +290,7 @@ export function computeQuote(ctx: QuoteContext): Quote {
     layers: ctx.layers,
     timeS: Math.round(timeS),
     unitTimeS: Math.round(unitTimeS),
+    plates: plateCount,
     grams: round2(grams),
     meters: round2(slots.reduce((s, x) => s + x.meters, 0)),
     slots: slots.map((s) => ({ ...s, grams: round2(s.grams), meters: round2(s.meters), cost: round2(s.cost) })),

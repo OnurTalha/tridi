@@ -80,6 +80,7 @@ Keep the landing page on triditr.com and move the app to app.triditr.com, so sig
 
 - **Drafts:** an unsent print is saved automatically and can be continued later. *2026-11-11*
 - **Add spools from the AMS:** when the AMS holds spools that aren't in the inventory, the owner is asked whether to save each one. Bambu spools are recognised by their RFID tag; saved spools stay after they leave the AMS. *2026-11-12*
+- **Follow MakerWorld prints and plates:** when the printer starts a print without a request number while a MakerWorld request waits, the Queue asks whether it's that request. Requests with several plates stay open until the last plate is done. *2026-12-31*
 - **New details for a request:** when the owner finds another time, filament or price than the person agreed to, they send the new details with a message. The person gets an email and continues or cancels; the print waits until then. *2026-12-31*
 - **Filament in groups:** the Filament page groups spools by type and by brand inside each type, with how much is left in every group. Groups and spools can be sorted by type, brand, colour name, most or least left, and most used. *2026-12-31*
 - **Sliced layers before sending:** the New print page shows an uploaded file as Bambu Studio sliced it, layer by layer and plate by plate, supports included. Not for MakerWorld links: MakerWorld doesn't share the file without signing in. *2026-12-29*

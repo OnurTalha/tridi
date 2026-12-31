@@ -347,6 +347,22 @@ export function notifyFailed(job: Job, byPrinter: boolean): void {
   }
 }
 
+/** Only the owner hears about a stopped plate: the request goes on. */
+export function notifyPlateStopped(job: Job): void {
+  for (const o of owners()) {
+    const { tx, note } = forLang(o.lang);
+    fireAndForget({
+      to: o.email,
+      lang: o.lang,
+      subject: tx('{printer} stopped: {title}', { printer: job.printerName ?? tx('Printer'), title: job.title }),
+      heading: tx("The printer stopped {name}'s print", { name: job.userName }),
+      lines: [tx('One plate of “{title}” didn’t finish. The request stays open: print that plate again, or mark it as failed in the queue.', { title: job.title })],
+      note: job.statusNote ? note(job.statusNote) : undefined,
+      button: { label: tx('Open the queue'), path: '/queue' },
+    });
+  }
+}
+
 export function notifyRejected(job: Job): void {
   const r = requester(job);
   if (!r) return;
