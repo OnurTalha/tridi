@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Badge, LayerProgress, Swatch } from './ui.tsx';
+import { ChangeDetails } from './JobChange.tsx';
 import { IconCube, IconLink } from './icons.tsx';
 import { JOB_STATUS, clock, date, duration, grams, money, relative } from '../lib/format.ts';
 import { t, tm, tr } from '../lib/i18n.tsx';
@@ -34,7 +35,15 @@ export function JobCard({ job, showUser, actions, highlight }: { job: Job; showU
       <div className="job-body">
         <div className="job-head">
           <h3>{job.title}</h3>
-          <Badge tone={st.tone}>{st.label}</Badge>
+          {job.change ? (
+            showUser ? (
+              <Badge tone="paused">{t('Waiting for an answer')}</Badge>
+            ) : (
+              <Badge tone="warning">{t('Needs your answer')}</Badge>
+            )
+          ) : (
+            <Badge tone={st.tone}>{st.label}</Badge>
+          )}
         </div>
 
         <div className="job-meta">
@@ -126,6 +135,7 @@ export function JobCard({ job, showUser, actions, highlight }: { job: Job; showU
             </a>
           )
         )}
+        {job.change && <ChangeDetails job={job} change={job.change} mine={!showUser} />}
         {actions && <div className="job-actions">{actions}</div>}
       </div>
     </article>

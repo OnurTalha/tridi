@@ -43,7 +43,8 @@ export function computeSchedule(now = Date.now()): Schedule {
   }[];
   const jobs = db
     .prepare(
-      `SELECT j.id, j.title, j.user_id, u.name AS user_name, j.printer_id, j.status, j.est_time_s, j.started_at
+      `SELECT j.id, j.title, j.user_id, u.name AS user_name, j.printer_id, j.status,
+              COALESCE(j.change ->> 'timeS', j.est_time_s) AS est_time_s, j.started_at
        FROM jobs j JOIN users u ON u.id = j.user_id
        WHERE j.status IN ('printing', 'queued') AND j.printer_id IS NOT NULL
        ORDER BY CASE j.status WHEN 'printing' THEN 0 ELSE 1 END, j.id`,

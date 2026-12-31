@@ -5,6 +5,7 @@ import { useToast } from '../lib/toast.tsx';
 import { JOB_STATUS, date, grams, money } from '../lib/format.ts';
 import { t } from '../lib/i18n.tsx';
 import { EstimateModal } from '../components/EstimateModal.tsx';
+import { ChangeModal, type NewDetails } from '../components/JobChange.tsx';
 import { JobCard } from '../components/JobCard.tsx';
 import { Badge, Empty, Field, Loading, Modal, Swatch } from '../components/ui.tsx';
 import { IconDownload, IconInfo, IconLink } from '../components/icons.tsx';
@@ -20,6 +21,7 @@ export function QueuePage() {
   const printers = useApi<PrinterWithAvailability[]>('/printers', { poll: 20_000 });
   const [action, setAction] = useState<Action | null>(null);
   const [correcting, setCorrecting] = useState<Job | null>(null);
+  const [changing, setChanging] = useState<Job | null>(null);
   const [busy, setBusy] = useState(false);
   useTick();
 
@@ -29,7 +31,7 @@ export function QueuePage() {
     if (tab === 'history') history.reload();
   };
 
-  async function run(path: string, body: unknown, message: string, method: 'POST' | 'PATCH' = 'POST') {
+  async function run(path: string, body: unknown, message: string, method: 'POST' | 'PATCH' | 'DELETE' = 'POST') {
     setBusy(true);
     try {
       await api(path, { method, body });
@@ -39,6 +41,25 @@ export function QueuePage() {
     } catch (err) {
       toast(errorMessage(err), 'error');
       return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Sends new details to the person, who then decides whether to go on. */
+  async function sendChange(job: Job, details: NewDetails) {
+    setBusy(true);
+    try {
+      const { change } = await api<Job>(`/jobs/${job.id}/change`, { body: details });
+      toast(
+        change?.emailed
+          ? t('Sent to {name}. The print waits for their answer.', { name: job.userName })
+          : t("Saved, but {name} doesn't get emails. Let them know yourself.", { name: job.userName }),
+      );
+      setChanging(null);
+      reloadAll();
+    } catch (err) {
+      toast(errorMessage(err), 'error');
     } finally {
       setBusy(false);
     }
@@ -64,9 +85,11 @@ export function QueuePage() {
           <a className="btn btn-sm" href={j.makerworld.url} target="_blank" rel="noreferrer" title={t('Print it from there with Open in Bambu Studio')}>
             <IconLink /> {t('Open on MakerWorld')}
           </a>
-          <button className="btn btn-sm" disabled={busy} onClick={() => setCorrecting(j)} title={t('Use the time and filament Bambu Studio shows')}>
-            {t('Correct time')}
-          </button>
+          {!j.change && (
+            <button className="btn btn-sm" disabled={busy} onClick={() => setCorrecting(j)} title={t('Use the time and filament Bambu Studio shows')}>
+              {t('Correct time')}
+            </button>
+          )}
         </>
       ) : (
         <>
@@ -82,12 +105,32 @@ export function QueuePage() {
       )}
       {j.status === 'queued' && (
         <>
-          <button className="btn btn-sm" disabled={busy} onClick={() => run(`/jobs/${j.id}/start`, undefined, t('Started “{title}”.', { title: j.title }))}>
-            {t('Start printing')}
+          <button
+            className="btn btn-sm"
+            disabled={busy}
+            onClick={() => setChanging(j)}
+            title={t('Send another time, filament or price and let {name} decide', { name: j.userName })}
+          >
+            {j.change ? t('Change again') : t('Send new details')}
           </button>
-          <button className="btn btn-sm" disabled={busy} onClick={() => setAction({ kind: 'complete', job: j })}>
-            {t('Mark done')}
-          </button>
+          {j.change ? (
+            <button
+              className="btn btn-sm"
+              disabled={busy}
+              onClick={() => run(`/jobs/${j.id}/change`, undefined, t('Taken back. The print goes on as agreed.'), 'DELETE')}
+            >
+              {t('Take back')}
+            </button>
+          ) : (
+            <>
+              <button className="btn btn-sm" disabled={busy} onClick={() => run(`/jobs/${j.id}/start`, undefined, t('Started “{title}”.', { title: j.title }))}>
+                {t('Start printing')}
+              </button>
+              <button className="btn btn-sm" disabled={busy} onClick={() => setAction({ kind: 'complete', job: j })}>
+                {t('Mark done')}
+              </button>
+            </>
+          )}
           <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => setAction({ kind: 'reject', job: j })}>
             {t('Decline')}
           </button>
@@ -206,6 +249,8 @@ export function QueuePage() {
           }}
         />
       )}
+
+      {changing && <ChangeModal job={changing} busy={busy} onClose={() => setChanging(null)} onSend={(details) => sendChange(changing, details)} />}
 
       {action && (
         <ActionModal

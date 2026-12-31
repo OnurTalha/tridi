@@ -10,7 +10,7 @@ import { JobCard } from '../components/JobCard.tsx';
 import { DraftList, useDrafts } from '../components/DraftList.tsx';
 import { DRAFT_DAYS } from '../../../shared/presets.ts';
 import { Empty, Loading } from '../components/ui.tsx';
-import { IconDownload, IconPlus } from '../components/icons.tsx';
+import { IconCheck, IconDownload, IconPlus } from '../components/icons.tsx';
 import type { Job } from '../../../shared/types.ts';
 
 export function MyPrintsPage() {
@@ -39,6 +39,21 @@ export function MyPrintsPage() {
       toast(errorMessage(err), 'error');
     } finally {
       setBusy(null);
+    }
+  }
+
+  /** Continue with the owner's new details, or cancel the request. */
+  async function answer(job: Job, accept: boolean) {
+    if (!accept && !confirm(t('Cancel “{title}”? It will be removed from the queue.', { title: job.title }))) return;
+    setBusy(job.id);
+    try {
+      await api(`/jobs/${job.id}/change/answer`, { body: { accept, sentAt: job.change?.sentAt } });
+      toast(accept ? t('Your print goes on with the new details.') : t('Print cancelled.'));
+    } catch (err) {
+      toast(errorMessage(err), 'error');
+    } finally {
+      setBusy(null);
+      jobs.reload();
     }
   }
 
@@ -110,14 +125,19 @@ export function MyPrintsPage() {
                 highlight={j.id === newId}
                 actions={
                   <>
+                    {j.change && (
+                      <button className="btn btn-sm" onClick={() => answer(j, true)} disabled={busy === j.id}>
+                        <IconCheck /> {t('Continue with the new details')}
+                      </button>
+                    )}
                     {!j.makerworld && (
                       <a className="btn btn-sm" href={`/api/jobs/${j.id}/download`}>
                         <IconDownload /> {t('File')}
                       </a>
                     )}
                     {j.status === 'queued' && (
-                      <button className="btn btn-sm btn-danger" onClick={() => cancel(j)} disabled={busy === j.id}>
-                        {t('Cancel')}
+                      <button className="btn btn-sm btn-danger" onClick={() => (j.change ? answer(j, false) : cancel(j))} disabled={busy === j.id}>
+                        {j.change ? t('Cancel the request') : t('Cancel')}
                       </button>
                     )}
                   </>
