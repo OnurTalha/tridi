@@ -32,7 +32,7 @@ function AppRoutes() {
         <Route index element={me.needsSetup ? <Navigate to="/login" replace /> : <LandingPage />} />
         <Route path="/register" element={<AuthPage mode="register" />} />
         <Route path="/login" element={<AuthPage mode="login" />} />
-        <Route path="*" element={<Navigate to="/login" replace state={{ from: location.pathname }} />} />
+        <Route path="*" element={<Navigate to="/login" replace state={{ from: location.pathname + location.search + location.hash }} />} />
       </Routes>
     );
   }

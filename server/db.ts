@@ -202,6 +202,10 @@ const migrations: string[] = [
   `
   DELETE FROM settings WHERE key = 'inviteCode';
   `,
+  // v8: new details the owner sent for a request, as JSON (JobChange), while they wait for the person's answer.
+  `
+  ALTER TABLE jobs ADD COLUMN change TEXT;
+  `,
 ];
 
 const { user_version: current } = db.prepare('PRAGMA user_version').get() as { user_version: number };

@@ -10,6 +10,7 @@ import type {
   EstimateSource,
   Filament,
   Job,
+  JobChange,
   JobFilament,
   JobStatus,
   ModelAnalysis,
@@ -66,11 +67,12 @@ export function getPrinter(id: number): Printer | null {
 
 // ---------- filaments ----------
 
-/** Grams promised to queued/printing jobs, per spool. */
+/** Grams promised to queued/printing jobs, per spool. While new details wait for an answer, the larger of the two amounts. */
 export function reservedGrams(): Map<number, number> {
   const rows = db
     .prepare(
-      `SELECT jf.filament_id AS id, SUM(jf.grams) AS grams
+      `SELECT jf.filament_id AS id,
+              SUM(MAX(jf.grams, COALESCE((SELECT n.value ->> 'grams' FROM json_each(j.change, '$.filaments') n WHERE n.value ->> 'slot' = jf.slot), 0))) AS grams
        FROM job_filaments jf JOIN jobs j ON j.id = jf.job_id
        WHERE j.status IN ('queued', 'printing') AND jf.filament_id IS NOT NULL
        GROUP BY jf.filament_id`,
@@ -224,6 +226,7 @@ export function listJobs(filter: JobFilter = {}, schedule: Schedule = computeSch
       filaments: filamentsByJob.get(id) ?? [],
       makerworld,
       schedule: schedule.jobs.get(id) ?? null,
+      change: r.change ? (JSON.parse(text(r.change)) as JobChange) : null,
     } satisfies Job;
   });
 }

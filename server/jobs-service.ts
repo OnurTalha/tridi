@@ -9,9 +9,10 @@ import { notifyCompleted, notifyFailed, notifyLowStock, notifyRejected, notifySt
 import { logSpool } from './spools.ts';
 import type { Job, JobStatus } from '../shared/types.ts';
 
+/** Every new status also ends a wait for an answer about new details (changes.ts). */
 function setStatus(id: number, status: JobStatus, extra: Record<string, string | number | null> = {}) {
   const cols = Object.keys(extra);
-  db.prepare(`UPDATE jobs SET status = ?, updated_at = ?${cols.map((c) => `, ${c} = ?`).join('')} WHERE id = ?`).run(
+  db.prepare(`UPDATE jobs SET status = ?, change = NULL, updated_at = ?${cols.map((c) => `, ${c} = ?`).join('')} WHERE id = ?`).run(
     status,
     nowIso(),
     ...cols.map((c) => extra[c]),
@@ -47,8 +48,14 @@ function deductFilament(job: Job, used: unknown, fraction: number) {
   return low;
 }
 
+/** The person hasn't agreed to the new details yet, so nothing may be printed or charged. */
+function requireAnswer(job: Job) {
+  if (job.change) throw conflict('This print is waiting for an answer about its new details.');
+}
+
 export function startJob(job: Job, printerId: number | null): Job {
   if (job.status !== 'queued') throw conflict('Only queued prints can be started.');
+  requireAnswer(job);
   const printer = printerId ? getPrinter(printerId) : null;
   if (!printer || !printer.active) throw badRequest('Assign this print to a printer first.');
   if (db.prepare("SELECT 1 FROM jobs WHERE printer_id = ? AND status = 'printing'").get(printer.id)) {
@@ -65,6 +72,7 @@ export function startJob(job: Job, printerId: number | null): Job {
 
 export function completeJob(job: Job, used: unknown, note: string): Job {
   if (job.status !== 'printing' && job.status !== 'queued') throw conflict('This print is not active.');
+  requireAnswer(job);
   const low = tx(() => {
     const l = deductFilament(job, used, 1);
     setStatus(job.id, 'completed', { finished_at: nowIso(), status_note: note });

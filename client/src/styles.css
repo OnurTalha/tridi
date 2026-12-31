@@ -348,6 +348,17 @@ select.btn-sm { height: 32px; padding: 0 var(--space-2); font: var(--type-captio
 .job-meta { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); color: var(--ink-muted); font: var(--type-caption); align-items: center; }
 .job-meta .price { color: var(--ink); font-weight: 600; }
 .job-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-1); }
+/* New details waiting for the person's answer, on a request's card. */
+.job-change { display: flex; flex-direction: column; gap: var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius-md); padding: var(--space-3) var(--space-4); }
+.change-table { border-collapse: collapse; width: 100%; max-width: 420px; font: var(--type-caption); }
+.change-table th { font: var(--type-caption); text-align: left; color: var(--ink-muted); }
+.change-table td, .change-table th { padding: var(--space-1) 0 var(--space-1) var(--space-3); }
+.change-table tr > :first-child { padding-left: 0; }
+.change-table tr > :not(:first-child) { text-align: right; white-space: nowrap; }
+.change-table tbody td { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.change-table tbody tr > * { border-top: 1px solid var(--line); }
+.change-table .changed { color: var(--ink); font-weight: 600; }
+.change-note { overflow-wrap: anywhere; white-space: pre-wrap; }
 .job-note { font: var(--type-caption); background: var(--sunken); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); overflow-wrap: anywhere; white-space: pre-wrap; }
 
 /* ---------- new print ---------- */

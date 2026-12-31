@@ -217,7 +217,7 @@ export function computeQuote(ctx: QuoteContext): Quote {
     if (wanted && !sameMaterial(wanted, f.material)) {
       issues.push({ level: 'warning', message: `The file expects ${wanted} for ${label}, but you picked ${f.material}.` });
     }
-    slot.cost = (slot.grams / 1000) * f.costPerKg * (1 + app.wastePct / 100);
+    slot.cost = filamentCost(slot.grams, f.costPerKg, app);
     material += slot.cost;
   }
   for (const { f, grams } of needBySpool.values()) {
@@ -275,26 +275,7 @@ export function computeQuote(ctx: QuoteContext): Quote {
     issues.push({ level: 'warning', message: `${printer.name} is currently ${printer.status}. Your print will wait until it is back.` });
   }
 
-  const hours = timeS / 3600;
-  const electricity = (printer.powerWatts / 1000) * hours * app.electricityPrice;
-  const machine = hours * printer.hourlyRate;
-  const subtotal = material + electricity + machine;
-  const markup = subtotal * (app.markupPct / 100);
-  let total = subtotal + markup + app.baseFee;
-  const minimumApplied = total < app.minCharge;
-  if (minimumApplied) total = app.minCharge;
-  total = roundUp(total, app.roundTo);
-
-  const cost: CostBreakdown = {
-    material: round2(material),
-    electricity: round2(electricity),
-    machine: round2(machine),
-    markup: round2(markup),
-    fee: round2(app.baseFee),
-    minimumApplied,
-    total: round2(total),
-  };
-
+  const cost = costOf(material, timeS, printer, app);
   const startAt = ctx.availability?.nextFreeAt ?? null;
   const endAt = startAt ? new Date(Date.parse(startAt) + timeS * 1000).toISOString() : null;
   const grams = slots.reduce((s, x) => s + x.grams, 0);
@@ -318,3 +299,28 @@ export function computeQuote(ctx: QuoteContext): Quote {
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** What some filament costs, with the owner's allowance for waste. */
+export const filamentCost = (grams: number, costPerKg: number, app: Settings) => (grams / 1000) * costPerKg * (1 + app.wastePct / 100);
+
+/** The price of a print, from what its filament costs and how long it takes. Without a printer, its electricity and hours aren't counted. */
+export function costOf(material: number, timeS: number, printer: Printer | null, app: Settings): CostBreakdown {
+  const hours = timeS / 3600;
+  const electricity = ((printer?.powerWatts ?? 0) / 1000) * hours * app.electricityPrice;
+  const machine = hours * (printer?.hourlyRate ?? 0);
+  const subtotal = material + electricity + machine;
+  const markup = subtotal * (app.markupPct / 100);
+  let total = subtotal + markup + app.baseFee;
+  const minimumApplied = total < app.minCharge;
+  if (minimumApplied) total = app.minCharge;
+  total = roundUp(total, app.roundTo);
+  return {
+    material: round2(material),
+    electricity: round2(electricity),
+    machine: round2(machine),
+    markup: round2(markup),
+    fee: round2(app.baseFee),
+    minimumApplied,
+    total: round2(total),
+  };
+}

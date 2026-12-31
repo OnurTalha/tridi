@@ -630,8 +630,24 @@ export interface Job {
   filaments: JobFilament[];
   /** For a print from a MakerWorld link: which profile and plates to print. */
   makerworld: MakerWorldPick | null;
-  /** Planned (or, while printing, live) timing; progress is 0..1 while printing. */
+  /** Planned (or, while printing, live) timing; progress is 0..1 while printing. Counts with `change` when there is one. */
   schedule: { startAt: string; endAt: string; progress?: number } | null;
+  /** New details from the owner, waiting for the person's answer. The print can't start until then. */
+  change: JobChange | null;
+}
+
+/** Time, filament (for all copies) and price the owner wants to change on a queued request. */
+export interface JobChange {
+  timeS: number;
+  grams: number;
+  filaments: { slot: number; grams: number }[];
+  price: number;
+  /** The owner's message, or ''. */
+  note: string;
+  /** Also tells one set of details from the next. */
+  sentAt: string;
+  /** false when the person got no email about it: theirs are off, or sending it failed. */
+  emailed: boolean;
 }
 
 export interface MeResponse {

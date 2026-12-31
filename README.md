@@ -12,7 +12,7 @@ People paste a **MakerWorld link**, or upload their own model. Before they confi
 
 Other people's prints only show as busy time: names and print titles are visible to you and to the person who sent the print, nobody else.
 
-They can also see your **filament inventory**, including which spools are loaded in the AMS, and **live printer status**: progress, layer and time left. They get an **email** when their print starts, finishes, fails or is declined.
+They can also see your **filament inventory**, including which spools are loaded in the AMS, and **live printer status**: progress, layer and time left. They get an **email** when their print starts, finishes, fails or is declined, and when you send new details for it.
 
 **MakerWorld links** are the quickest way in. After pasting one, people pick the print profile, if the model has several, and which of its plates to print. Profiles made for your printer come first. The time and filament are MakerWorld's own numbers for that profile, so nobody has to download anything. MakerWorld slices most profiles for several printers, so people see its numbers for the printer they pick. When it has none for that printer, they see the ones for the printer the profile was made for, marked as approximate. When you print it, the Queue's **Open on MakerWorld** button opens the exact profile; print it from there with *Open in Bambu Studio*. Tridi only reads a model's public details. MakerWorld files need a login, so Tridi never downloads them.
 
@@ -25,6 +25,7 @@ Colours are **light or dark**, following the phone's or computer's own setting. 
 You get:
 
 - a **queue** with ready-to-print sliced files
+- **new details for a request**: when the print turns out different from what the person agreed to, they decide whether to go on (see below)
 - **automatic tracking**: the printer starting and finishing a request updates it and deducts the filament
 - a **filament manager** that keeps every spool's grams right: a history of every change, weighing on a kitchen scale, your own prints counted too, spare rolls and a running-low list
 - a **payments** view that shows who owes what
@@ -92,6 +93,17 @@ A few things the printer reports that the app handles:
 - **Your own prints:** prints that don't match a request show as *busy*, and the next free slot accounts for them. Tridi also notes which spools fed them, so you can count their filament (see below).
 - **MakerWorld prints** are opened from MakerWorld, so their name has no request number. One is matched when its name equals the request's name (the model's title, unless the person renamed it); otherwise use *Start printing* in the Queue.
 
+## When a print turns out different
+
+Sometimes you prepare a request in Bambu Studio and find another time, filament or price than the person agreed to. **Send new details** on the request in the Queue:
+
+1. Enter the new time and filament. The price is worked out with your rates; type another one if you like, and add a message.
+2. The person gets an email with the old and new details side by side, and sees them on *My prints* and the home page. They choose **Continue with the new details** or **Cancel the request**, and you get an email with their answer.
+
+Until they answer, the request keeps its place in the queue but can't be started or marked done, and the printer starting its file doesn't start it either. You can **change** the details again, **take them back**, or decline the request. If they get no email (theirs are off, or sending failed), the Queue says so.
+
+For MakerWorld prints there's also **Correct time**: it only puts Bambu Studio's time and filament on the print. The price stays, so nobody is asked.
+
 ## Keeping filament right
 
 The printer never tells anyone how much filament is left on a spool without a Bambu tag, and even tagged spools only report a rough percentage. So Tridi keeps its own count, and each spool's **Details** show why it says what it says: a history of every change with what was left afterwards.
@@ -156,8 +168,8 @@ Use **Save & send me a test email** to check it. Each person can turn emails off
 
 | Email | Sent to |
 |---|---|
-| New request, printer stopped a print, spool below 150 g | owners |
-| Print started, ready (with how to pay), failed, declined | the requester |
+| New request, answer to new details, printer stopped a print, spool below 150 g | owners |
+| New details to accept or not, print started, ready (with how to pay), failed, declined | the requester |
 
 ## Letting others reach it
 
@@ -179,6 +191,7 @@ server/            Express API (Node 24 runs the TypeScript directly, no build s
   ams.ts           matches AMS trays to inventory spools
   notify.ts        email notifications
   jobs-service.ts  request lifecycle (shared by the API and the tracker)
+  changes.ts       new details for a request, and the person's answer
   estimate.ts      time, filament and price
   schedule.ts      printer timelines and "free at" times
   routes/          HTTP API

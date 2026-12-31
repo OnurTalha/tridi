@@ -204,6 +204,84 @@ export function notifyRequested(job: Job): void {
   }
 }
 
+/** "19 h 14 min → 13 h 4 min", or just the value when it stays the same. */
+const fromTo = (before: string, after: string) => (before === after ? after : `${before} → ${after}`);
+
+/**
+ * New details that need the person's answer. Returns false when they get no email (theirs are off,
+ * or email isn't set up); `onFail` is called when the mail server refuses it later on.
+ */
+export function notifyChange(job: Job, onFail: () => void): boolean {
+  const r = requester(job);
+  const c = job.change;
+  if (!r || !c || !emailConfigured()) return false;
+  const { tx, money, hm, when } = forLang(r.lang);
+  sendMail({
+    to: r.email,
+    lang: r.lang,
+    subject: tx('New details for your print: {title}', { title: job.title }),
+    heading: tx('Hi {name}, your print has new details', { name: first(r.name) }),
+    lines: [
+      tx('The owner prepared “{title}” for printing and the details differ from what you agreed to.', { title: job.title }),
+      tx('It won’t be printed until you say whether to continue.'),
+    ],
+    facts: [
+      [tx('Time'), fromTo(hm(job.estTimeS), hm(c.timeS))],
+      [tx('Filament'), fromTo(`${Math.round(job.estGrams)} g`, `${Math.round(c.grams)} g`)],
+      [tx('Price'), fromTo(money(job.price), money(c.price))],
+      ...(job.schedule ? ([[tx('Ready around'), when(job.schedule.endAt)]] as [string, string][]) : []),
+    ],
+    note: c.note || undefined,
+    button: { label: tx('Continue or cancel'), path: `/prints#job-${job.id}` },
+  }).catch((err) => {
+    console.warn(`[email] new details for job ${job.id} failed: ${(err as Error).message}`);
+    onFail();
+  });
+  return true;
+}
+
+export function notifyChangeWithdrawn(job: Job): void {
+  const r = requester(job);
+  if (!r) return;
+  const { tx, money, hm } = forLang(r.lang);
+  fireAndForget({
+    to: r.email,
+    lang: r.lang,
+    subject: tx('Your print goes on as agreed: {title}', { title: job.title }),
+    heading: tx('Your print goes on as agreed'),
+    lines: [tx('The owner took back the new details for “{title}”. You don’t need to do anything.', { title: job.title })],
+    facts: [
+      [tx('Time'), hm(job.estTimeS)],
+      [tx('Filament'), `${Math.round(job.estGrams)} g`],
+      [tx('Price'), money(job.price)],
+    ],
+    button: { label: tx('See your prints'), path: `/prints#job-${job.id}` },
+  });
+}
+
+/** Tells the owners what the person decided. */
+export function notifyChangeAnswered(job: Job, accepted: boolean): void {
+  for (const o of owners(job.userId)) {
+    const { tx, money, hm } = forLang(o.lang);
+    const v = { name: job.userName, title: job.title };
+    fireAndForget({
+      to: o.email,
+      lang: o.lang,
+      subject: accepted ? tx('{name} accepted the new details: {title}', v) : tx('{name} cancelled after the new details: {title}', v),
+      heading: accepted ? tx('{name} accepted the new details', v) : tx('{name} cancelled the request', v),
+      lines: [accepted ? tx('“{title}” is ready to be printed.', v) : tx('{name} didn’t want “{title}” with the new details, so it left the queue.', v)],
+      facts: accepted
+        ? [
+            [tx('Time'), hm(job.estTimeS)],
+            [tx('Filament'), `${Math.round(job.estGrams)} g`],
+            [tx('Price'), money(job.price)],
+          ]
+        : undefined,
+      button: { label: tx('Open the queue'), path: '/queue' },
+    });
+  }
+}
+
 export function notifyStarted(job: Job, readyAt: string | null): void {
   const r = requester(job);
   if (!r) return;

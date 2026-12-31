@@ -7,7 +7,7 @@ import { OwnPrintsBanner, useOwnPrints } from '../components/OwnPrints.tsx';
 import { SpoolRow } from '../components/SpoolCard.tsx';
 import { Badge, Empty, Loading } from '../components/ui.tsx';
 import { draftLink, draftTitle, editedAgo, useDrafts } from '../components/DraftList.tsx';
-import { IconInfo, IconPlus } from '../components/icons.tsx';
+import { IconAlert, IconInfo, IconPlus } from '../components/icons.tsx';
 import { JOB_STATUS, clock, firstName, money } from '../lib/format.ts';
 import { t } from '../lib/i18n.tsx';
 import { LOW_STOCK_G } from '../../../shared/presets.ts';
@@ -45,6 +45,21 @@ export function HomePage() {
 
       {isAdmin && <AmsBanner candidates={ams.data} to="/filament?ams=1" />}
       {isAdmin && <OwnPrintsBanner runs={runs.data} />}
+
+      {myJobs.data
+        ?.filter((j) => j.change)
+        .map((j) => (
+          <div className="banner" key={j.id}>
+            <IconAlert />
+            <div className="grow">
+              <strong>{t('“{title}” has new details', { title: j.title })}</strong>
+              <span className="small muted">{t('It won’t be printed until you say whether to continue.')}</span>
+            </div>
+            <Link to={`/prints#job-${j.id}`} className="btn btn-sm">
+              {t('See the new details')}
+            </Link>
+          </div>
+        ))}
 
       <div className="hero">
         <div>
@@ -145,7 +160,7 @@ export function HomePage() {
                           : t('Waiting for printer')}
                     </div>
                   </div>
-                  <Badge tone={JOB_STATUS[j.status].tone}>{JOB_STATUS[j.status].label}</Badge>
+                  {j.change ? <Badge tone="warning">{t('Needs your answer')}</Badge> : <Badge tone={JOB_STATUS[j.status].tone}>{JOB_STATUS[j.status].label}</Badge>}
                 </Link>
               ))}
             </div>
