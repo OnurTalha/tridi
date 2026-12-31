@@ -293,6 +293,19 @@ select.btn-sm { height: 32px; padding: 0 var(--space-2); font: var(--type-captio
 .filament-toolbar { margin-bottom: var(--space-5); align-items: flex-start; }
 .sort-pick { gap: var(--space-2); flex-wrap: nowrap; }
 .sort-pick select { width: auto; }
+.filament-view { gap: var(--space-2) var(--space-4); }
+@media (max-width: 560px) {
+  .filament-view { width: 100%; }
+  .filament-view .sort-pick { flex: 1; flex-direction: column; align-items: stretch; gap: var(--space-1); }
+  .filament-view .sort-pick select { width: 100%; }
+}
+/* Filament grouped by type, and by brand inside it. */
+.spool-group + .spool-group { margin-top: var(--space-7); }
+.spool-brand + .spool-brand { margin-top: var(--space-5); }
+.spool-group-head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin-bottom: var(--space-3); }
+.spool-group-head h2 { font: var(--type-title); letter-spacing: var(--type-title-tracking); }
+.spool-group-head h2, .spool-group-head h3 { overflow-wrap: anywhere; min-width: 0; }
+.spool-group > .spool-group-head { padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); margin-bottom: var(--space-4); }
 .low-row .low-actions { gap: var(--space-2); flex-wrap: nowrap; }
 @media (max-width: 560px) {
   .low-row { flex-wrap: wrap; }
@@ -349,7 +362,7 @@ select.btn-sm { height: 32px; padding: 0 var(--space-2); font: var(--type-captio
 .preview-stack { display: grid; }
 .preview-stack > * { grid-area: 1 / 1; min-width: 0; }
 .preview-stack > .covered { visibility: hidden; }
-.layers { display: flex; flex-direction: column; gap: var(--space-4); }
+.layer-view { display: flex; flex-direction: column; gap: var(--space-4); }
 .viewer.waiting canvas { opacity: 0.35; }
 .viewer-thumb { height: 420px; border-radius: var(--radius-lg); border: 1px solid var(--line); background: var(--sunken); display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .viewer-thumb img { max-height: 100%; object-fit: contain; }

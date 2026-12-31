@@ -3,7 +3,8 @@ import { useSearchParams } from 'react-router';
 import { useSession } from '../lib/auth.tsx';
 import { useApi } from '../lib/useApi.ts';
 import { grams, money } from '../lib/format.ts';
-import { t } from '../lib/i18n.tsx';
+import { locale, t, tr } from '../lib/i18n.tsx';
+import { SPOOL_GROUPINGS, SPOOL_SORTS, groupLeft, groupSpools, sortSpools, type SpoolGroup, type SpoolGrouping, type SpoolSort } from '../lib/spoolGroups.ts';
 import { SpoolCard, paceText } from '../components/SpoolCard.tsx';
 import { SpoolTools, type SpoolTool } from '../components/SpoolDialogs.tsx';
 import { OwnPrints, useOwnPrints } from '../components/OwnPrints.tsx';
@@ -13,26 +14,27 @@ import { IconLink, IconPlus, IconScale } from '../components/icons.tsx';
 import { LOW_STOCK_G } from '../../../shared/presets.ts';
 import type { Filament } from '../../../shared/types.ts';
 
-type Sort = 'material' | 'least' | 'used' | 'name';
 const SORT_KEY = 'tridi.filamentSort';
-const isSort = (v: unknown): v is Sort => v === 'material' || v === 'least' || v === 'used' || v === 'name';
+const GROUP_KEY = 'tridi.filamentGroup';
 
-function savedSort(): Sort {
+/** A choice kept on this device. */
+function saved<T extends string>(key: string, options: readonly T[]): T {
   try {
-    const v = localStorage.getItem(SORT_KEY);
-    if (isSort(v)) return v;
+    const v = localStorage.getItem(key);
+    if (options.includes(v as T)) return v as T;
   } catch {
     /* storage blocked */
   }
-  return 'material';
+  return options[0];
 }
 
-const SORTS: Record<Sort, (a: Filament, b: Filament) => number> = {
-  material: (a, b) => a.material.localeCompare(b.material) || a.colorName.localeCompare(b.colorName),
-  least: (a, b) => a.available - b.available,
-  used: (a, b) => b.used30d - a.used30d || (b.lastUsedAt ?? '').localeCompare(a.lastUsedAt ?? ''),
-  name: (a, b) => a.colorName.localeCompare(b.colorName),
-};
+function save(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* storage blocked */
+  }
+}
 
 interface Open {
   id: number | null;
@@ -45,7 +47,8 @@ export function FilamentsPage() {
   const [showArchived, setShowArchived] = useState(false);
   const list = useApi<Filament[]>(isAdmin && showArchived ? '/filaments?all=1' : '/filaments');
   const [material, setMaterial] = useState<string>('');
-  const [sort, setSortState] = useState<Sort>(savedSort);
+  const [sort, setSort] = useState<SpoolSort>(() => saved(SORT_KEY, SPOOL_SORTS));
+  const [grouping, setGrouping] = useState<SpoolGrouping>(() => saved(GROUP_KEY, SPOOL_GROUPINGS));
   const [open, setOpen] = useState<Open | null>(null);
   const ams = useAmsCandidates(isAdmin);
   const runs = useOwnPrints(isAdmin);
@@ -66,28 +69,64 @@ export function FilamentsPage() {
     if (gone) setOpen(null);
   }, [gone]);
 
-  const setSort = (s: Sort) => {
-    setSortState(s);
-    try {
-      localStorage.setItem(SORT_KEY, s);
-    } catch {
-      /* storage blocked */
-    }
-  };
+  useEffect(() => save(SORT_KEY, sort), [sort]);
+  useEffect(() => save(GROUP_KEY, grouping), [grouping]);
 
   if (list.loading) return <Loading />;
   const spools = list.data ?? [];
   const active = spools.filter((f) => f.active);
   const materials = ['', ...Array.from(new Set(spools.map((f) => f.material))).sort()];
-  const shown = (material === '' ? spools : spools.filter((f) => f.material === material)).slice().sort(SORTS[sort]);
+  const shown = material === '' ? spools : spools.filter((f) => f.material === material);
+  const collator = new Intl.Collator(locale(), { numeric: true, sensitivity: 'base' });
   const total = active.reduce((s, f) => s + Math.max(0, f.available), 0);
   const onHand = active.reduce((s, f) => s + f.onHand, 0);
   const worth = active.reduce((s, f) => s + (f.onHand / 1000) * f.costPerKg, 0);
   const used30 = active.reduce((s, f) => s + f.used30d, 0);
-  const low = active.filter((f) => f.available < LOW_STOCK_G).sort(SORTS.least);
+  const low = active.filter((f) => f.available < LOW_STOCK_G).sort((a, b) => a.available - b.available);
   const openSpool = open?.id != null ? (spools.find((f) => f.id === open.id) ?? null) : null;
 
   const tool = (f: Filament, which: SpoolTool) => setOpen({ id: f.id, tool: which, fromDetails: false });
+
+  const card = (f: Filament) => {
+    const pace = paceText(f);
+    return (
+      <SpoolCard
+        key={f.id}
+        filament={f}
+        extra={
+          isAdmin ? (
+            <div className="small muted">
+              {/* The roll's own grams only add something when spares or reservations make "available" differ. */}
+              {f.spares > 0 || f.reserved > 0
+                ? t('{left} of {size} on this roll · {price}/kg', { left: grams(f.remaining), size: grams(f.spoolWeight), price: money(f.costPerKg) })
+                : t('{price}/kg', { price: money(f.costPerKg) })}
+              {pace && (
+                <>
+                  <br />
+                  {pace}
+                </>
+              )}
+            </div>
+          ) : undefined
+        }
+        actions={
+          isAdmin ? (
+            <>
+              <button className="btn btn-sm" onClick={() => tool(f, 'weigh')}>
+                <IconScale /> {t('Weigh')}
+              </button>
+              <button className="btn btn-sm" onClick={() => tool(f, 'use')}>
+                {t('Log use')}
+              </button>
+              <button className="btn btn-sm btn-ghost" onClick={() => tool(f, 'details')} aria-label={t('Details of {spool}', { spool: `${f.colorName} ${f.material}` })}>
+                {t('Details')}
+              </button>
+            </>
+          ) : undefined
+        }
+      />
+    );
+  };
 
   return (
     <>
@@ -186,15 +225,28 @@ export function FilamentsPage() {
                 </button>
               ))}
           </div>
-          <label className="row small muted sort-pick">
-            {t('Sort')}
-            <select className="btn-sm" value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
-              <option value="material">{t('Material')}</option>
-              <option value="least">{t('Least left')}</option>
-              <option value="used">{t('Most used')}</option>
-              <option value="name">{t('Colour name')}</option>
-            </select>
-          </label>
+          <div className="row filament-view">
+            <label className="row small muted sort-pick">
+              {t('Group')}
+              <select className="btn-sm" value={grouping} onChange={(e) => setGrouping(e.target.value as SpoolGrouping)}>
+                <option value="type-brand">{t('Type and brand')}</option>
+                <option value="type">{t('Type')}</option>
+                <option value="brand">{t('Brand')}</option>
+                <option value="none">{t('No groups')}</option>
+              </select>
+            </label>
+            <label className="row small muted sort-pick">
+              {t('Sort')}
+              <select className="btn-sm" value={sort} onChange={(e) => setSort(e.target.value as SpoolSort)}>
+                <option value="material">{t('Type')}</option>
+                <option value="brand">{t('Brand')}</option>
+                <option value="name">{t('Colour name')}</option>
+                <option value="most">{t('Most left')}</option>
+                <option value="least">{t('Least left')}</option>
+                <option value="used">{t('Most used')}</option>
+              </select>
+            </label>
+          </div>
         </div>
       )}
 
@@ -214,48 +266,25 @@ export function FilamentsPage() {
           </Empty>
         </div>
       ) : (
-        <div className="grid grid-cards">
-          {shown.map((f) => {
-            const pace = paceText(f);
-            return (
-              <SpoolCard
-                key={f.id}
-                filament={f}
-                extra={
-                  isAdmin ? (
-                    <div className="small muted">
-                      {/* The roll's own grams only add something when spares or reservations make "available" differ. */}
-                      {f.spares > 0 || f.reserved > 0
-                        ? t('{left} of {size} on this roll · {price}/kg', { left: grams(f.remaining), size: grams(f.spoolWeight), price: money(f.costPerKg) })
-                        : t('{price}/kg', { price: money(f.costPerKg) })}
-                      {pace && (
-                        <>
-                          <br />
-                          {pace}
-                        </>
-                      )}
-                    </div>
-                  ) : undefined
-                }
-                actions={
-                  isAdmin ? (
-                    <>
-                      <button className="btn btn-sm" onClick={() => tool(f, 'weigh')}>
-                        <IconScale /> {t('Weigh')}
-                      </button>
-                      <button className="btn btn-sm" onClick={() => tool(f, 'use')}>
-                        {t('Log use')}
-                      </button>
-                      <button className="btn btn-sm btn-ghost" onClick={() => tool(f, 'details')} aria-label={t('Details of {spool}', { spool: `${f.colorName} ${f.material}` })}>
-                        {t('Details')}
-                      </button>
-                    </>
-                  ) : undefined
-                }
-              />
-            );
-          })}
-        </div>
+        grouping === 'none' ? (
+          <div className="grid grid-cards">{sortSpools(shown, sort, collator).map(card)}</div>
+        ) : (
+          groupSpools(shown, grouping, sort, collator).map((g) => (
+            <section className="spool-group" key={g.key}>
+              <GroupHead group={g} />
+              {g.brands.length === 0 ? (
+                <div className="grid grid-cards">{g.spools.map(card)}</div>
+              ) : (
+                g.brands.map((b) => (
+                  <section className="spool-brand" key={b.key}>
+                    <GroupHead group={b} inner total={g.brands.length > 1} />
+                    <div className="grid grid-cards">{b.spools.map(card)}</div>
+                  </section>
+                ))
+              )}
+            </section>
+          ))
+        )
       )}
 
       {importing && ams.data && (
@@ -282,5 +311,22 @@ export function FilamentsPage() {
         />
       )}
     </>
+  );
+}
+
+/** "PLA, 6 spools · 4.10 kg available": a type, or a brand inside it. A type's only brand leaves out the same total. */
+function GroupHead({ group: g, inner, total = true }: { group: SpoolGroup; inner?: boolean; total?: boolean }) {
+  const Heading = inner ? 'h3' : 'h2';
+  const n = g.spools.filter((f) => f.active).length;
+  const vars = { n, total: grams(groupLeft(g)) };
+  return (
+    <div className="spool-group-head">
+      <Heading>{g.label || t('No brand')}</Heading>
+      {total && (
+        <span className="small muted figs">
+          {n === 0 ? t('Archived') : n === 1 ? tr('1 spool · <b>{total}</b> available', vars) : tr('{n} spools · <b>{total}</b> available', vars)}
+        </span>
+      )}
+    </div>
   );
 }

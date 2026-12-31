@@ -80,6 +80,7 @@ Keep the landing page on triditr.com and move the app to app.triditr.com, so sig
 
 - **Drafts:** an unsent print is saved automatically and can be continued later. *2026-11-11*
 - **Add spools from the AMS:** when the AMS holds spools that aren't in the inventory, the owner is asked whether to save each one. Bambu spools are recognised by their RFID tag; saved spools stay after they leave the AMS. *2026-11-12*
+- **Filament in groups:** the Filament page groups spools by type and by brand inside each type, with how much is left in every group. Groups and spools can be sorted by type, brand, colour name, most or least left, and most used. *2026-12-31*
 - **Sliced layers before sending:** the New print page shows an uploaded file as Bambu Studio sliced it, layer by layer and plate by plate, supports included. Not for MakerWorld links: MakerWorld doesn't share the file without signing in. *2026-12-29*
 - **MakerWorld profiles made for another printer:** people see MakerWorld's time and filament for the printer they pick. When it has none, the numbers are marked as approximate. The owner can correct both on a sent print, because MakerWorld counts with the designer's settings. *2026-12-28*
 - **Slicing on another computer:** when Tridi runs on a server, uploads are sliced by the Bambu Studio on the owner's own computer, so people see exact numbers. While it's off, they see an estimate. *2026-12-28*

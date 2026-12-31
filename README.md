@@ -103,6 +103,7 @@ The printer never tells anyone how much filament is left on a spool without a Ba
 - **Weigh** a spool on a kitchen scale to set it exactly. Tridi takes the empty spool off: weigh an empty one of the same brand once, and it's remembered (and offered for other spools of that brand).
 - **New roll** when a roll runs out: it goes back to full, optionally from your **spare rolls**, the sealed ones on the shelf. Spare rolls count towards what people can order.
 - **Running low** lists spools under 150 g, counting spare rolls and what queued prints need, with a **Buy more** link if you saved where you buy it. The page also shows what's on hand, what it's worth and how much you've used in the last 30 days, and each spool says how long it lasts at that pace.
+- **Group** and **Sort** arrange the list: by type (PLA, PETG and so on), by brand inside each type, and by what's left or used most. Every group shows how much is left in it. The choice is kept on the device.
 
 ## How time, filament and price are worked out
 
