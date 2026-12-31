@@ -44,7 +44,8 @@ export function computeSchedule(now = Date.now()): Schedule {
   const jobs = db
     .prepare(
       `SELECT j.id, j.title, j.user_id, u.name AS user_name, j.printer_id, j.status,
-              COALESCE(j.change ->> 'timeS', j.est_time_s) AS est_time_s, j.started_at
+              COALESCE(j.change ->> 'timeS', j.est_time_s) AS est_time_s, j.started_at,
+              j.plates, j.plate_state ->> 'done' AS plates_done, j.plate_state ->> 'waiting' AS plate_waiting
        FROM jobs j JOIN users u ON u.id = j.user_id
        WHERE j.status IN ('printing', 'queued') AND j.printer_id IS NOT NULL
        ORDER BY CASE j.status WHEN 'printing' THEN 0 ELSE 1 END, j.id`,
@@ -58,6 +59,9 @@ export function computeSchedule(now = Date.now()): Schedule {
     status: string;
     est_time_s: number;
     started_at: string | null;
+    plates: number;
+    plates_done: number | null;
+    plate_waiting: number | null;
   }[];
 
   const out: Schedule = { printers: new Map(), jobs: new Map() };
@@ -72,13 +76,20 @@ export function computeSchedule(now = Date.now()): Schedule {
     let current: PrinterAvailability['current'] = null;
     let external: PrinterAvailability['external'] = null;
 
-    const printing = mine.find((j) => j.status === 'printing');
+    const printing = mine.find((j) => j.status === 'printing' && !j.plate_waiting);
     if (printing) {
       const started = printing.started_at ? Date.parse(printing.started_at) : now;
+      const done = printing.plates_done ?? 0;
+      // The printer only knows the plate it's on; those still to come count with an equal share of the time.
+      const left = printing.plates - done - 1;
+      const later = left * ((printing.est_time_s * 1000) / printing.plates + gapMs);
       // Overdue prints are assumed to be wrapping up shortly.
-      const end = liveEnd ?? Math.max(started + printing.est_time_s * 1000, now + 5 * 60_000);
+      const end =
+        liveEnd !== null ? liveEnd + later : Math.max(started + printing.est_time_s * 1000 + (printing.plates - 1) * gapMs, now + 5 * 60_000 + later);
       const progress =
-        liveBusy && live!.progress !== null ? live!.progress : Math.min(0.99, Math.max(0, (now - started) / Math.max(1, end - started)));
+        liveBusy && live!.progress !== null
+          ? (done + live!.progress) / printing.plates
+          : Math.min(0.99, Math.max(0, (now - started) / Math.max(1, end - started)));
       current = {
         jobId: printing.id,
         title: printing.title,
@@ -101,18 +112,21 @@ export function computeSchedule(now = Date.now()): Schedule {
 
     const queue: ScheduleEntry[] = [];
     for (const j of mine) {
-      if (j.status !== 'queued') continue;
+      if (j === printing) continue;
+      // A request that's between plates comes first, with the plates it still needs.
+      const done = j.status === 'printing' ? (j.plates_done ?? 0) : 0;
+      const ms = ((j.est_time_s * 1000) / j.plates) * (j.plates - done) + (j.status === 'printing' ? (j.plates - done - 1) * gapMs : 0);
       const entry: ScheduleEntry = {
         jobId: j.id,
         title: j.title,
         userId: j.user_id,
         userName: j.user_name,
         startAt: iso(cursor),
-        endAt: iso(cursor + j.est_time_s * 1000),
+        endAt: iso(cursor + ms),
       };
       queue.push(entry);
-      if (available) out.jobs.set(j.id, { startAt: entry.startAt, endAt: entry.endAt });
-      cursor += j.est_time_s * 1000 + gapMs;
+      if (available) out.jobs.set(j.id, { startAt: entry.startAt, endAt: entry.endAt, ...(j.status === 'printing' ? { progress: done / j.plates } : {}) });
+      cursor += ms + gapMs;
     }
 
     const paused = p.status === 'paused' || live?.state === 'paused';

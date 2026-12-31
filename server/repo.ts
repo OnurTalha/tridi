@@ -21,6 +21,15 @@ import type {
 } from '../shared/types.ts';
 import { isOtherPrinter, versionFor } from '../shared/printer-model.ts';
 
+/** Where a request with several plates is, as stored in jobs.plate_state. */
+export interface PlateState {
+  done: number;
+  /** The printer still has to start the next plate. */
+  waiting: boolean;
+  /** What the printer called the last plate. The next one has the same name, apart from its number. */
+  name: string;
+}
+
 type Row = Record<string, unknown>;
 const num = (v: unknown) => Number(v ?? 0);
 const text = (v: unknown) => (v === null || v === undefined ? '' : String(v));
@@ -139,6 +148,12 @@ export interface JobFilter {
   limit?: number;
 }
 
+function toPlates(total: number, state: unknown): Job['plates'] {
+  if (total <= 1) return null;
+  const s = state ? (JSON.parse(text(state)) as PlateState) : null;
+  return { total, done: s?.done ?? 0, waiting: s?.waiting ?? false };
+}
+
 export function listJobs(filter: JobFilter = {}, schedule: Schedule = computeSchedule()): Job[] {
   const where: string[] = [];
   const params: (string | number)[] = [];
@@ -227,6 +242,7 @@ export function listJobs(filter: JobFilter = {}, schedule: Schedule = computeSch
       makerworld,
       schedule: schedule.jobs.get(id) ?? null,
       change: r.change ? (JSON.parse(text(r.change)) as JobChange) : null,
+      plates: toPlates(num(r.plates), r.plate_state),
     } satisfies Job;
   });
 }

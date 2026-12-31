@@ -111,6 +111,10 @@ svg { flex: none; }
 }
 .banner > svg { color: var(--ink-muted); margin-top: 3px; }
 .banner strong { display: block; margin-bottom: 2px; }
+.unknown-print { border-color: var(--line-strong); }
+.unknown-jobs { list-style: none; margin: 0; padding: 0; }
+.unknown-jobs li { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-top: 1px solid var(--line); }
+.unknown-jobs li > .grow { min-width: 0; overflow-wrap: anywhere; }
 .banner-owes { background: var(--pei-soft); border-color: var(--pei-soft); }
 .banner-owes strong { color: var(--pei); }
 

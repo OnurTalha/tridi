@@ -7,9 +7,10 @@ import { t } from '../lib/i18n.tsx';
 import { EstimateModal } from '../components/EstimateModal.tsx';
 import { ChangeModal, type NewDetails } from '../components/JobChange.tsx';
 import { JobCard } from '../components/JobCard.tsx';
+import { UnknownPrints } from '../components/UnknownPrints.tsx';
 import { Badge, Empty, Field, Loading, Modal, Swatch } from '../components/ui.tsx';
 import { IconDownload, IconInfo, IconLink } from '../components/icons.tsx';
-import type { Job, PrinterWithAvailability } from '../../../shared/types.ts';
+import type { Job, PrinterWithAvailability, UnknownPrint } from '../../../shared/types.ts';
 
 type Action = { kind: 'complete' | 'fail' | 'reject'; job: Job };
 
@@ -19,6 +20,7 @@ export function QueuePage() {
   const active = useApi<Job[]>('/jobs?scope=all&status=active', { poll: 20_000 });
   const history = useApi<Job[]>(tab === 'history' ? '/jobs?scope=all&status=history&limit=300' : null);
   const printers = useApi<PrinterWithAvailability[]>('/printers', { poll: 20_000 });
+  const unknown = useApi<UnknownPrint[]>('/jobs/unknown', { poll: 20_000 });
   const [action, setAction] = useState<Action | null>(null);
   const [correcting, setCorrecting] = useState<Job | null>(null);
   const [changing, setChanging] = useState<Job | null>(null);
@@ -28,6 +30,7 @@ export function QueuePage() {
   const reloadAll = () => {
     active.reload();
     printers.reload();
+    unknown.reload();
     if (tab === 'history') history.reload();
   };
 
@@ -43,6 +46,28 @@ export function QueuePage() {
       return false;
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** The owner says which request a print is (null: their own print). */
+  async function answerUnknown(print: UnknownPrint, picked: UnknownPrint['jobs'][number] | null) {
+    setBusy(true);
+    try {
+      const { job } = await api<{ job: Job | null }>(`/jobs/unknown/${print.runId}`, { body: { jobId: picked?.id ?? null } });
+      toast(
+        !job
+          ? t('Kept as your own print. Count its filament on the Filament page when it ends.')
+          : job.status === 'completed'
+            ? t('Marked as done. Filament deducted.')
+            : job.plates && !print.printing
+              ? t('{done} of {total} plates done.', { done: job.plates.done, total: job.plates.total })
+              : t('“{title}” is followed from here.', { title: job.title }),
+      );
+    } catch (err) {
+      toast(errorMessage(err), 'error');
+    } finally {
+      setBusy(false);
+      reloadAll();
     }
   }
 
@@ -76,6 +101,9 @@ export function QueuePage() {
   if (active.loading || printers.loading) return <Loading />;
   const jobs = active.data ?? [];
   const printerList = printers.data ?? [];
+  const connected = printerList.find((p) => p.availability.live?.connected);
+  const hasMakerWorld = jobs.some((j) => j.makerworld);
+  const hasFiles = jobs.some((j) => !j.makerworld);
   const unassigned = jobs.filter((j) => j.printerId === null || !printerList.some((p) => p.id === j.printerId));
 
   const jobActions = (j: Job) => (
@@ -185,14 +213,25 @@ export function QueuePage() {
         </button>
       </div>
 
-      {tab === 'active' && printerList.some((p) => p.availability.live?.connected) && (
+      {tab === 'active' && <UnknownPrints prints={unknown.data ?? []} busy={busy} onAnswer={answerUnknown} />}
+
+      {tab === 'active' && connected && (
         <div className="banner">
           <IconInfo />
-          <div className="small">
-            <strong>{t('Automatic tracking is on')}</strong>
-            {t(
-              'Download files from here: their names start with the request number (like “PD12”), so when {printer} starts that file, the request starts too, and it is marked done (with the filament deducted) when the printer finishes.',
-              { printer: printerList.find((p) => p.availability.live?.connected)!.name },
+          <div className="small stack" style={{ gap: 'var(--space-2)' }}>
+            <div>
+              <strong>{t('Automatic tracking is on')}</strong>
+              {t('When {printer} starts a request, it starts here too. It is marked done, with the filament deducted, when the printer finishes its last plate.', {
+                printer: connected.name,
+              })}
+            </div>
+            {(hasFiles || !hasMakerWorld) && (
+              <div>{t('Uploaded files: download them from here. Their names start with the request number (like “PD12”), so they are recognised.')}</div>
+            )}
+            {hasMakerWorld && (
+              <div>
+                {t('MakerWorld prints: there is no file here, so open them on MakerWorld and print from Bambu Studio. If the name isn’t recognised, you’re asked here which request it is.')}
+              </div>
             )}
           </div>
         </div>
@@ -271,7 +310,7 @@ function ActionModal({ action, busy, onClose, onConfirm }: { action: Action; bus
   const { job, kind } = action;
   const [note, setNote] = useState('');
   const [used, setUsed] = useState<Record<number, number>>(() =>
-    Object.fromEntries(job.filaments.map((f) => [f.slot, kind === 'complete' ? Math.round(f.grams * 10) / 10 : 0])),
+    Object.fromEntries(job.filaments.map((f) => [f.slot, Math.round(f.grams * (kind === 'complete' ? 1 : job.plates ? job.plates.done / job.plates.total : 0) * 10) / 10])),
   );
   const titles = {
     complete: t('Finish “{title}”', { title: job.title }),
@@ -304,7 +343,9 @@ function ActionModal({ action, busy, onClose, onConfirm }: { action: Action; bus
             <p className="muted small">
               {kind === 'complete'
                 ? t('Filament to deduct from each spool. Prefilled with the estimate. Adjust if your slicer or scale says otherwise.')
-                : t('Filament wasted by the failed attempt, if you want it deducted from stock.')}
+                : job.plates?.done
+                  ? t('Filament to deduct from stock. Prefilled with the plates that are done ({done} of {total}).', { done: job.plates.done, total: job.plates.total })
+                  : t('Filament wasted by the failed attempt, if you want it deducted from stock.')}
             </p>
             {job.filaments.map((f) => (
               <div key={f.slot} className="row-between">

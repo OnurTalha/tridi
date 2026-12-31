@@ -575,6 +575,8 @@ export interface Quote {
   /** Total for all copies, including warm-up. */
   timeS: number;
   unitTimeS: number;
+  /** Plates in one copy. Each is a print of its own on the printer. */
+  plates: number;
   grams: number;
   meters: number;
   slots: QuoteSlot[];
@@ -634,6 +636,23 @@ export interface Job {
   schedule: { startAt: string; endAt: string; progress?: number } | null;
   /** New details from the owner, waiting for the person's answer. The print can't start until then. */
   change: JobChange | null;
+  /**
+   * For a request with several plates: how many it needs (for all copies), how many are done, and
+   * whether the printer still has to start the next one. null when it's a single print.
+   */
+  plates: { total: number; done: number; waiting: boolean } | null;
+}
+
+/** A print Tridi saw on a printer that may be one of the requests, for the owner to say which. */
+export interface UnknownPrint {
+  runId: number;
+  printerName: string;
+  /** What the printer calls it. */
+  name: string;
+  /** false once the printer has finished it. */
+  printing: boolean;
+  /** The requests it can be, likeliest first. */
+  jobs: { id: number; title: string; userName: string; /** The next plate of a request that has started. */ nextPlate: boolean }[];
 }
 
 /** Time, filament (for all copies) and price the owner wants to change on a queued request. */

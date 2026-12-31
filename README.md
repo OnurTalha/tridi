@@ -89,9 +89,10 @@ A few things the printer reports that the app handles:
 
 - **Start:** download a request from the Queue; the file name starts with its number, like `PD12 Phone stand.gcode.3mf`. When the printer starts that file, the request moves to *printing* and the person is emailed. The number is looked for in both the print name and the file name, so it also works from the SD card. Without a number, a print whose name exactly matches a waiting request's title or file name is matched. Case and accents are ignored, so "ŞAPKA" matches "Şapka".
 - **Finish:** when the printer finishes, the request is marked done, the filament is deducted from the matched spools, and the person is emailed.
-- **Fail or cancel:** if the printer reports a failure or cancel, the request is marked failed, and the filament already used is deducted.
+- **Several plates:** each plate is a print of its own, so the request stays open and shows *2 of 4 plates done* until the last one has finished. The next plate is recognised when its name is the same apart from the plate number; if it has another name, the Queue asks. Between plates the printer can print something else. A plate that fails or is stopped doesn't fail the request: what it used is deducted, you get an email, and you print that plate again. Several copies count as several times all plates. Copies of a single plate count as one print, because they often go on that plate together. If you printed everything another way, press **Finished**.
+- **Fail or cancel:** for a request with one plate, if the printer reports a failure or cancel, the request is marked failed, and the filament already used is deducted.
 - **Your own prints:** prints that don't match a request show as *busy*, and the next free slot accounts for them. Tridi also notes which spools fed them, so you can count their filament (see below).
-- **MakerWorld prints** are opened from MakerWorld, so their name has no request number. One is matched when its name equals the request's name (the model's title, unless the person renamed it); otherwise use *Start printing* in the Queue.
+- **MakerWorld prints** are opened from MakerWorld, so their name has no request number. One is matched when its name equals the request's name (the model's title, unless the person renamed it). Otherwise, while MakerWorld requests wait for that printer, the Queue asks: *Is this “Phone stand” for Ann?* Say yes and Tridi follows it from there, also when the printer has already finished it. Say no and it's one of your own prints. *Start printing* in the Queue does the same as saying yes.
 
 ## When a print turns out different
 
@@ -186,7 +187,7 @@ server/            Express API (Node 24 runs the TypeScript directly, no build s
   slicer/          Bambu Studio CLI: profile flattening, slice planning, background queue, helper for slicing on another computer
   bambu.ts         live printer status over local MQTT
   tracker.ts       printer events → request start / finish / fail
-  runs.ts          printer events → your own prints, waiting to be counted
+  runs.ts          printer events → your own prints, waiting to be counted (or to be told which request they are)
   spools.ts        every change to a spool's grams, and its history
   ams.ts           matches AMS trays to inventory spools
   notify.ts        email notifications

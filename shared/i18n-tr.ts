@@ -453,8 +453,30 @@ export const TR: Record<string, string> = {
   Active: 'Aktif',
   'History & payments': 'Geçmiş ve ödemeler',
   'Automatic tracking is on': 'Otomatik takip açık',
-  'Download files from here: their names start with the request number (like “PD12”), so when {printer} starts that file, the request starts too, and it is marked done (with the filament deducted) when the printer finishes.':
-    'Dosyaları buradan indir: adları istek numarasıyla başlar (“PD12” gibi). {printer} o dosyayı başlattığında istek de başlar; yazıcı bitirdiğinde istek tamamlandı olarak işaretlenir ve filamenti stoktan düşülür.',
+  'When {printer} starts a request, it starts here too. It is marked done, with the filament deducted, when the printer finishes its last plate.':
+    '{printer} bir isteği basmaya başladığında istek burada da başlar. Yazıcı son plakayı bitirdiğinde tamamlandı olarak işaretlenir ve filamenti stoktan düşülür.',
+  'Uploaded files: download them from here. Their names start with the request number (like “PD12”), so they are recognised.':
+    'Yüklenen dosyalar: buradan indir. Adları istek numarasıyla başladığı için (“PD12” gibi) tanınırlar.',
+  'MakerWorld prints: there is no file here, so open them on MakerWorld and print from Bambu Studio. If the name isn’t recognised, you’re asked here which request it is.':
+    "MakerWorld baskıları: burada dosyaları yok; MakerWorld'de açıp Bambu Studio'dan bas. Baskının adı tanınmazsa hangi istek olduğu burada sorulur.",
+  'Is this print one of your requests?': 'Bu baskı isteklerden biri mi?',
+  'Is this the next plate of “{title}” for {name}?': 'Bu, {name} için basılan “{title}” isteğinin sıradaki plakası mı?',
+  'Is this “{title}” for {name}?': 'Bu, {name} için “{title}” isteği mi?',
+  '{printer} is printing “{print}”. If that’s a request, it’s followed from here.': '{printer} şu anda “{print}” basıyor. Bir istekse bundan sonrası takip edilir.',
+  '{printer} finished “{print}”. If that’s a request, it counts as printed.': '{printer}, “{print}” baskısını bitirdi. Bir istekse basılmış sayılır.',
+  '{name}, next plate': '{name}, sıradaki plaka',
+  'It’s “{title}”': 'Bu, “{title}”',
+  "It's this one": 'Bu istek',
+  "Yes, that's it": 'Evet, bu',
+  'Yes, the next plate': 'Evet, sıradaki plaka',
+  "No, it's my own print": 'Hayır, kendi baskım',
+  'Kept as your own print. Count its filament on the Filament page when it ends.': 'Kendi baskın olarak kaldı. Bitince filamentini Filament sayfasında say.',
+  '“{title}” is followed from here.': '“{title}” buradan sonra takip ediliyor.',
+  '{done} of {total} plates done.': '{total} plakadan {done} tanesi bitti.',
+  '{done} of {total} plates done. The next one hasn’t started yet.': '{total} plakadan {done} tanesi bitti. Sıradaki henüz başlamadı.',
+  'Printing plate {n} of {total}': 'Plaka {n} / {total} basılıyor',
+  'Filament to deduct from stock. Prefilled with the plates that are done ({done} of {total}).':
+    'Stoktan düşülecek filament. Biten plakalara göre dolduruldu ({total} plakadan {done}).',
   'Nothing in the queue': 'Sırada bir şey yok',
   'New print requests show up here.': 'Yeni baskı istekleri burada görünür.',
   '{n} waiting': '{n} bekliyor',
@@ -605,6 +627,8 @@ export const TR: Record<string, string> = {
   "Sorry, “{title}” didn't finish. The owner can put it back in the queue.": 'Üzgünüz, “{title}” tamamlanamadı. Yazıcı sahibi onu yeniden sıraya alabilir.',
   '{printer} stopped: {title}': '{printer} durdu: {title}',
   "The printer stopped {name}'s print": 'Yazıcı, {name} adlı kişinin baskısını durdurdu',
+  'One plate of “{title}” didn’t finish. The request stays open: print that plate again, or mark it as failed in the queue.':
+    '“{title}” isteğinin bir plakası bitmedi. İstek açık kalıyor: o plakayı yeniden bas ya da sırada başarısız olarak işaretle.',
   '“{title}” was marked as failed automatically. Requeue it from History if you want to retry.':
     '“{title}” otomatik olarak başarısız işaretlendi. Tekrar denemek istersen Geçmiş bölümünden yeniden sıraya al.',
   'Print request declined: {title}': 'Baskı isteği reddedildi: {title}',
@@ -730,6 +754,9 @@ export const TR: Record<string, string> = {
   'No sliced file for this print.': 'Bu baskı için dilimlenmiş dosya yok.',
   'Stopped on the printer at {pct}%.': 'Yazıcıda %{pct} ilerlemede durduruldu.',
   'Stopped on the printer.': 'Yazıcıda durduruldu.',
+  'One plate stopped on the printer at {pct}%, so it has to be printed again.': 'Bir plaka yazıcıda %{pct} ilerlemede durdu; yeniden basılması gerekiyor.',
+  'One plate stopped on the printer, so it has to be printed again.': 'Bir plaka yazıcıda durdu; yeniden basılması gerekiyor.',
+  "That print can't be this request any more. Reload the page to see what changed.": 'Bu baskı artık bu istek olamaz. Neyin değiştiğini görmek için sayfayı yenile.',
   'Spool not found.': 'Makara bulunamadı.',
   'Colour must look like #FF8800.': 'Renk #FF8800 gibi olmalı.',
   // accounts & settings
