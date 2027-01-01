@@ -10,14 +10,6 @@ Nothing picked yet.
 
 ## Ideas
 
-### Send a request without an account
-
-Someone on a Maker's own page could send the request with only a name and an email, and follow it from a link in the email. An account would come later, if they want one.
-
-*Notes:* needs a way to confirm the email address, and protection against bulk requests.
-
-*Added 2027-01-01.*
-
 ### Show when the printer needs attention
 
 When the A1 stops for a problem (filament ran out, a clog, a failed first layer), the printer card only shows "Paused". It could say **Needs attention** with the reason, and email the Maker.
@@ -85,7 +77,8 @@ Only the site owner's printers have live status and automatic tracking, because 
 
 ## Done
 
-- **A Maker's own page:** a Maker can switch on a page to share. Anyone with the link pastes a MakerWorld link and sees the price, and only needs an account to send the request. *2027-01-01*
+- **Requests without an account:** on a Maker's own page, people send a request with a name and an email address. They confirm it with a link by email, and the links in later emails bring them back to it. Setting a password makes it an account. *2027-01-01*
+- **A Maker's own page:** a Maker can switch on a page to share. Anyone with the link pastes a MakerWorld link and sees the price before signing up. *2027-01-01*
 - **Changing a waiting request and printing again:** people change colours, copies, settings or notes of a request while it waits, and it keeps its place in the queue. This replaces the idea that cancelling puts a request back as a draft. *Print again* makes a new draft from a request that's over. *2027-01-01*
 - **Accepting a request:** the Maker can say they'll print it before it starts, and the person gets an email. *2027-01-01*
 - **Messages on a request:** the person and the Maker can write to each other on the request, with an email to the other one. *2027-01-01*

@@ -22,6 +22,8 @@ export interface User {
   google: boolean;
   /** Can sign in with a password. Accounts made with Google start without one. */
   hasPassword: boolean;
+  /** Sent a request without an account: no password and no Google, so only the links in their emails let them in. */
+  guest: boolean;
   createdAt: string;
 }
 
@@ -69,6 +71,8 @@ export interface MakerSettings {
   pageOn: boolean;
   /** The last part of the page's address: triditr.com/m/<pageAddress>. Empty until it's first switched on. */
   pageAddress: string;
+  /** People can send a request from the page without an account. Needs email, to confirm their address. */
+  pageGuests: boolean;
 }
 
 // ---------- a Maker's own page ----------
@@ -89,6 +93,8 @@ export interface MakerPage {
   maker: MakerInfo;
   printers: PagePrinter[];
   spools: PageSpool[];
+  /** A request can be sent from here without an account. */
+  guests: boolean;
 }
 
 /** What a visitor picked on a Maker's page. Without `filaments`, the closest spools are picked for them. */
@@ -106,6 +112,43 @@ export interface PageQuote {
   /** The spools this price is for. */
   filaments: QuoteRequest['filaments'];
   quote: Quote;
+}
+
+// ---------- requests without an account ----------
+
+/** What the person sees when they confirm a request they sent from a Maker's page. */
+export interface GuestRequest {
+  /** What was entered as their name and note. Shown, because anyone can enter anyone's email address. */
+  name: string;
+  notes: string;
+  title: string;
+  imageUrl: string | null;
+  /** The Maker's name. */
+  maker: string;
+  printer: string;
+  colours: Pick<JobFilament, 'material' | 'colorName' | 'colorHex'>[];
+  quantity: number;
+  total: number;
+}
+
+/** What a link from a guest's email is for. */
+export interface GuestLinkInfo {
+  /** confirm: a request waits to be sent. open: lets them in. account: this email has an account, so they sign in. */
+  state: 'confirm' | 'open' | 'account';
+  email: string;
+  /** They're signed in as this person right now. */
+  mine: boolean;
+  /** Only until it's sent. */
+  request: GuestRequest | null;
+  /** The same picks for New print, as a query string. */
+  picks: string | null;
+}
+
+export interface GuestSent {
+  jobId: number | null;
+  /** It couldn't be sent as agreed, for the reason in `problem`: a draft to check and send. */
+  draftId: string | null;
+  problem: string;
 }
 
 /** The site's own settings, for the site owner only. */

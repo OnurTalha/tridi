@@ -1310,8 +1310,8 @@ export const TR: Record<string, string> = {
   'That’s a lot of links in a short time. Wait a few minutes, or sign in to go on.':
     'Kısa sürede çok fazla bağlantı denendi. Birkaç dakika bekle ya da devam etmek için giriş yap.',
   'Your own page': 'Kendi sayfan',
-  'One link to share on Instagram or WhatsApp. People paste a MakerWorld link there and see your price, and only need an account to send you the request.':
-    "Instagram'da ya da WhatsApp'ta paylaşabileceğin tek bir bağlantı. İnsanlar orada bir MakerWorld bağlantısı yapıştırıp senin fiyatını görür; hesap yalnızca sana istek göndermek için gerekir.",
+  'One link to share on Instagram or WhatsApp. People paste a MakerWorld link there, see your price and send you a request.':
+    "Instagram'da ya da WhatsApp'ta paylaşabileceğin tek bir bağlantı. İnsanlar orada bir MakerWorld bağlantısı yapıştırıp fiyatını görür ve sana istek gönderir.",
   'Anyone with the link can open my page': 'Bağlantıyı bilen herkes sayfamı açabilsin',
   Address: 'Adres',
   'Links you’ve already shared stop working when you change it.': 'Değiştirirsen daha önce paylaştığın bağlantılar çalışmaz.',
@@ -1324,6 +1324,70 @@ export const TR: Record<string, string> = {
   'It shows your name and note, your printers with when they’re next free, your filament colours and your prices. It doesn’t show what you’re printing, who for, how to reach you or how to pay.':
     'Adını ve notunu, yazıcılarını ve ne zaman boşalacaklarını, filament renklerini ve fiyatlarını gösterir. Ne bastığını, kimin için bastığını, sana nasıl ulaşılacağını ve nasıl ödeneceğini göstermez.',
   'Another Maker has this address. Try a different one.': 'Bu adresi başka bir Üretici kullanıyor. Farklı bir adres dene.',
+
+  // ---------- Sending a request without an account ----------
+  'Paste a MakerWorld link, see the price and send your request. You don’t need an account.':
+    'Bir MakerWorld bağlantısı yapıştır, fiyatı gör ve isteğini gönder. Hesap açman gerekmiyor.',
+  'You don’t need an account. Already have one? <link>Sign in</link>': 'Hesap açman gerekmiyor. Zaten hesabın var mı? <link>Giriş yap</link>',
+  'Send a request to {maker}': 'İstek gönder: {maker}',
+  'You don’t need an account. We email you a link to confirm, and {maker} gets your request once you open it.':
+    'Hesap açman gerekmiyor. Onaylaman için sana e-postayla bir bağlantı göndeririz; {maker} isteğini sen onu açtıktan sonra alır.',
+  'For the link, and for news about your print.': 'Bağlantı ve baskınla ilgili haberler için.',
+  'Anything {maker} should know? (optional)': '{maker} neyi bilmeli? (isteğe bağlı)',
+  'Email me the link': 'Bağlantıyı e-postama gönder',
+  'One more step: open the link we sent to <b>{email}</b>. {maker} gets your request after that.':
+    'Bir adım kaldı: <b>{email}</b> adresine gönderdiğimiz bağlantıyı aç. {maker} isteğini ondan sonra alır.',
+  'The link works for 24 hours. Nothing after a few minutes? Look in your spam folder.':
+    'Bağlantı 24 saat çalışır. Birkaç dakika içinde gelmedi mi? Spam klasörüne bak.',
+  'Use another address': 'Başka bir adres kullan',
+  'You need an account to send a request here.': 'Buradan istek göndermek için hesap gerekiyor.',
+  'This email already has an account here. Sign in to send your request.': 'Bu e-posta ile zaten bir hesap var. İsteğini göndermek için giriş yap.',
+  'We couldn’t email that address. Check it and try again, or create an account instead.':
+    'Bu adrese e-posta gönderemedik. Adresi kontrol edip tekrar dene ya da hesap oluştur.',
+  'That’s a lot of requests in a short time. Wait an hour, or create an account to go on.':
+    'Kısa sürede çok fazla istek gönderildi. Bir saat bekle ya da devam etmek için hesap oluştur.',
+  'A lot of requests are coming in right now. Try again in an hour, or create an account to go on.':
+    'Şu anda çok fazla istek geliyor. Bir saat sonra tekrar dene ya da devam etmek için hesap oluştur.',
+  'Confirm your print request: {title}': 'Baskı isteğini onayla: {title}',
+  'Confirm your request': 'İsteğini onayla',
+  'Open this link to send “{title}” to {maker}. It works for {hours} hours.':
+    '“{title}” isteğini {maker} adlı Üreticiye göndermek için bu bağlantıyı aç. Bağlantı {hours} saat çalışır.',
+  'Check and send': 'Kontrol et ve gönder',
+  'Someone entered this email address on {maker}’s page. If it wasn’t you, you can ignore this email: nothing is sent.':
+    'Bu e-posta adresi, {maker} adlı Üreticinin sayfasında girildi. Bunu sen yapmadıysan bu e-postayı dikkate alma: hiçbir şey gönderilmez.',
+  'The button opens your requests without a password, so keep this email to yourself.':
+    'Düğme isteklerini şifre sormadan açar, bu yüzden bu e-postayı kimseyle paylaşma.',
+  'Send it to {maker}?': 'Gönderelim mi: {maker}?',
+  '{maker} gets your request when you press the button.': 'Düğmeye bastığında {maker} isteğini alır.',
+  'Sent from {email}. Not what you meant to send? Close this page and nothing is sent.':
+    '{email} adresiyle gönderilir. Göndermek istediğin bu değil mi? Bu sayfayı kapat, hiçbir şey gönderilmez.',
+  'This link doesn’t work any more': 'Bu bağlantı artık çalışmıyor',
+  'It may have expired, or part of it is missing. If you’ve sent a request before, set a password to see it again.':
+    'Süresi dolmuş ya da bir kısmı eksik olabilir. Daha önce istek gönderdiysen, onu yeniden görmek için bir şifre belirle.',
+  'Set a password': 'Şifre belirle',
+  'You’re signed in as <b>{name}</b> here. Going on signs you out of that account on this device.':
+    'Burada <b>{name}</b> olarak giriş yapmışsın. Devam edersen bu cihazda o hesaptan çıkarsın.',
+  'This is for another account': 'Bu başka bir hesap için',
+  '<b>{email}</b> has an account now. Sign in with it to go on.': '<b>{email}</b> adresinin artık bir hesabı var. Devam etmek için onunla giriş yap.',
+  'Sign in with the other account': 'Diğer hesapla giriş yap',
+  'Open your requests': 'İsteklerini aç',
+  'This link is for <b>{email}</b>.': 'Bu bağlantı <b>{email}</b> için.',
+  'Go on': 'Devam et',
+  'The links in your emails bring you back here': 'E-postalarındaki bağlantılar seni buraya getirir',
+  'Set a password to sign in any time, also without them.': 'Onlar olmadan da istediğin zaman giriş yapmak için bir şifre belirle.',
+  'Set one to sign in with your email any time. The links in your emails stop signing you in then.':
+    'E-postanla istediğin zaman giriş yapmak için bir şifre belirle. O zaman e-postalarındaki bağlantılar artık kendiliğinden giriş yapmaz.',
+  'People can send a request without an account': 'İnsanlar hesap açmadan istek gönderebilsin',
+  'They confirm their email address first, so you don’t get requests from made-up ones.': 'Önce e-posta adreslerini onaylarlar, böylece uydurma adreslerden istek almazsın.',
+  Guest: 'Misafir',
+  'Guests can’t be site owners. They need a password first.': 'Misafirler site sahibi olamaz. Önce bir şifre belirlemeleri gerekir.',
+  'You’ve already sent a request with this email. We’ve emailed you a link to set your password.':
+    'Bu e-posta ile zaten bir istek göndermişsin. Şifreni belirlemen için sana e-postayla bir bağlantı gönderdik.',
+  'Set a password first, then you can become a Maker.': 'Önce bir şifre belirle, sonra Üretici olabilirsin.',
+  'This link has expired.': 'Bu bağlantının süresi dolmuş.',
+  'This request hasn’t been confirmed yet.': 'Bu istek henüz onaylanmadı.',
+  'This email has an account now. Sign in to go on.': 'Bu e-postanın artık bir hesabı var. Devam etmek için giriş yap.',
+  'This request was already sent.': 'Bu istek zaten gönderildi.',
 
   // ---------- A forgotten password ----------
   'Forgot password?': 'Şifreni mi unuttun?',

@@ -249,7 +249,7 @@ export function SiteSettings() {
                 {(users.data ?? []).map((u) => (
                   <tr key={u.id}>
                     <td className="nowrap">
-                      {u.name} {u.kind === 'maker' && <Badge>{t('Maker')}</Badge>} {u.role === 'admin' && <Badge>{t('Site owner')}</Badge>}
+                      {u.name} {u.kind === 'maker' && <Badge>{t('Maker')}</Badge>} {u.role === 'admin' && <Badge>{t('Site owner')}</Badge>} {u.guest && <Badge>{t('Guest')}</Badge>}
                     </td>
                     <td className="muted">
                       {u.email}
@@ -300,17 +300,19 @@ function UserActions({ user, onDone, onError }: { user: UserSummary; onDone: (m:
       >
         {t('Reset password')}
       </button>
-      <button
-        className="btn btn-sm btn-ghost"
-        onClick={() =>
-          call(
-            () => api(`/users/${user.id}`, { method: 'PATCH', body: { role: user.role === 'admin' ? 'user' : 'admin' } }),
-            user.role === 'admin' ? t('No longer a site owner.') : t('Now a site owner.'),
-          )
-        }
-      >
-        {user.role === 'admin' ? t('Remove as site owner') : t('Make site owner')}
-      </button>
+      {!user.guest && (
+        <button
+          className="btn btn-sm btn-ghost"
+          onClick={() =>
+            call(
+              () => api(`/users/${user.id}`, { method: 'PATCH', body: { role: user.role === 'admin' ? 'user' : 'admin' } }),
+              user.role === 'admin' ? t('No longer a site owner.') : t('Now a site owner.'),
+            )
+          }
+        >
+          {user.role === 'admin' ? t('Remove as site owner') : t('Make site owner')}
+        </button>
+      )}
       <button
         className="btn btn-sm btn-ghost btn-danger"
         onClick={() => {

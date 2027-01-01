@@ -244,9 +244,9 @@ function saveFilaments(jobId: number, q: ReturnType<typeof quoteFor>): void {
   }
 }
 
-jobsRouter.post('/', requireUser, (req, res) => {
+/** Sends one of the signed-in person's drafts to the Maker of the printer they picked. */
+export function sendRequest(b: Body, res: Response): Job {
   const user = me(res);
-  const b = bodyOf(req);
   const { title, notes, sourceUrl } = readDetails(b);
 
   const jobId = tx(() => {
@@ -274,7 +274,11 @@ jobsRouter.post('/', requireUser, (req, res) => {
   saveThumbnail(String(b.uploadId), b.thumbnail);
   const job = getJob(jobId)!;
   notifyRequested(job);
-  res.status(201).json(job);
+  return job;
+}
+
+jobsRouter.post('/', requireUser, (req, res) => {
+  res.status(201).json(sendRequest(bodyOf(req), res));
 });
 
 /** A waiting request the signed-in person sent and may still change. */

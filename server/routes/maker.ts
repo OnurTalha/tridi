@@ -31,6 +31,7 @@ makerRouter.put('/', requireMaker, (req, res) => {
     roundTo: n('roundTo', 'Round to'),
     wastePct: n('wastePct', 'Waste buffer', 200),
     notifyOwner: b.notifyOwner === undefined ? undefined : bool(b.notifyOwner),
+    pageGuests: b.pageGuests === undefined ? undefined : bool(b.pageGuests),
   });
   if (b.pageOn !== undefined || b.pageAddress !== undefined) {
     const now = getMakerSettings(id);

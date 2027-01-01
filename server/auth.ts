@@ -26,6 +26,9 @@ export function verifyPassword(password: string, stored: string): boolean {
 /** For secrets that are looked up later: only this is stored. */
 export const sha256 = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
 
+/** Someone who can't sign in by themselves, only with the links in their emails. See guests.ts. */
+export const isGuest = (r: Record<string, unknown>) => !r.password_hash && !r.google_sub;
+
 export function toUser(r: Record<string, unknown>): User {
   return {
     id: Number(r.id),
@@ -37,6 +40,7 @@ export function toUser(r: Record<string, unknown>): User {
     language: isLang(r.language) ? r.language : '',
     google: !!r.google_sub,
     hasPassword: !!r.password_hash,
+    guest: isGuest(r),
     createdAt: String(r.created_at),
   };
 }
@@ -121,4 +125,5 @@ export function requireMaker(_req: Request, res: Response, next: NextFunction): 
 export function pruneSessions(): void {
   db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
   db.prepare('DELETE FROM password_resets WHERE expires_at <= ?').run(Date.now());
+  db.prepare('DELETE FROM guest_links WHERE expires_at <= ?').run(Date.now());
 }

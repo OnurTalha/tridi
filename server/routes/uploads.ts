@@ -31,7 +31,7 @@ export interface UploadRow {
   draft_updated_at: string | null;
 }
 
-const thumbPath = (id: string) => path.join(uploadDir(id), 'thumbnail.png');
+export const thumbPath = (id: string) => path.join(uploadDir(id), 'thumbnail.png');
 /** Marks a thumbnail captured from the 3D preview (replaceable), as opposed to one that came with the file. */
 const capturedMarker = (id: string) => path.join(uploadDir(id), 'thumbnail.captured');
 
@@ -182,6 +182,22 @@ uploadsRouter.post('/', requireUser, async (req, res) => {
 const platesOf = (v: unknown): number[] => (Array.isArray(v) ? v.map(Number).filter((n) => Number.isInteger(n) && n > 0) : []);
 
 /** A picked MakerWorld profile becomes a draft like an uploaded file, without the file. */
+export function addMakerWorldUpload(userId: number, analysis: ModelAnalysis, draft: PrintDraft): string {
+  const id = crypto.randomUUID();
+  fs.mkdirSync(uploadDir(id), { recursive: true });
+  db.prepare('INSERT INTO uploads (id, user_id, filename, size, format, analysis, draft, draft_updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+    id,
+    userId,
+    analysis.makerworld!.designTitle,
+    0,
+    'makerworld',
+    JSON.stringify(analysis),
+    JSON.stringify(sanitizeDraft(draft)),
+    nowIso(),
+  );
+  return id;
+}
+
 uploadsRouter.post('/makerworld', requireUser, async (req, res) => {
   const user = me(res);
   const b = bodyOf(req);
@@ -190,19 +206,8 @@ uploadsRouter.post('/makerworld', requireUser, async (req, res) => {
   const model = await getMakerWorldModel(link.designId);
   const { analysis, image } = makerWorldAnalysis(model, num(b.profileId, 'Profile', { int: true }), platesOf(b.plates));
 
-  const id = crypto.randomUUID();
-  fs.mkdirSync(uploadDir(id), { recursive: true });
+  const id = addMakerWorldUpload(user.id, analysis, { title: model.title });
   if (image) await saveMakerWorldImage(image, thumbPath(id));
-  db.prepare('INSERT INTO uploads (id, user_id, filename, size, format, analysis, draft, draft_updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
-    id,
-    user.id,
-    model.title,
-    0,
-    'makerworld',
-    JSON.stringify(analysis),
-    JSON.stringify({ title: model.title } satisfies PrintDraft),
-    nowIso(),
-  );
   console.log(`[makerworld] ${model.id} profile ${analysis.makerworld!.profileId}, plates ${analysis.makerworld!.plates.join(',')}`);
   res.status(201).json(toUploadInfo(db.prepare('SELECT * FROM uploads WHERE id = ?').get(id) as unknown as UploadRow, user.id));
 });

@@ -286,6 +286,18 @@ const migrations: string[] = [
     expires_at INTEGER NOT NULL
   );
   `,
+  // v13: requests without an account. A link lets a guest in, or holds a request until its sender has
+  // confirmed their email address (request, JSON: PendingRequest in guests.ts; user_id is NULL until then).
+  // Only a hash of the link's secret is kept.
+  `
+  CREATE TABLE guest_links (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    request TEXT,
+    expires_at INTEGER NOT NULL
+  );
+  CREATE INDEX guest_links_user ON guest_links(user_id);
+  `,
 ];
 
 const { user_version: current } = db.prepare('PRAGMA user_version').get() as { user_version: number };

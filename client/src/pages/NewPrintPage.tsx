@@ -7,7 +7,7 @@ import { useToast } from '../lib/toast.tsx';
 import { autoPickFilaments } from '../../../shared/pick-filaments.ts';
 import { pct, t, tr } from '../lib/i18n.tsx';
 import { decimal, fileSize, mm, money, titleFromFilename } from '../lib/format.ts';
-import { readPicks, type Picks } from '../lib/picks.ts';
+import { readPicks, type Picks } from '../../../shared/picks.ts';
 import { LayerViewer } from '../components/LayerViewer.tsx';
 import { ModelViewer } from '../components/ModelViewer.tsx';
 import { platesFor } from '../../../shared/plates.ts';
