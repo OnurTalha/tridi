@@ -22,7 +22,9 @@ import { resetSliceQueue } from './slicer/index.ts';
 
 const app = express();
 app.disable('x-powered-by');
-if (process.env.TRUST_PROXY) app.set('trust proxy', process.env.TRUST_PROXY);
+// A number has to be passed as one: Express takes the text '1' for an address, and then trusts no proxy at all.
+const { TRUST_PROXY } = process.env;
+if (TRUST_PROXY) app.set('trust proxy', /^\d+$/.test(TRUST_PROXY) ? Number(TRUST_PROXY) : TRUST_PROXY);
 
 const api = express.Router();
 api.use(express.json({ limit: '4mb' }));

@@ -226,7 +226,7 @@ Run `npm run i18n:check` after changing text. It lists anything that still needs
 | `HOST` | `0.0.0.0` | use `127.0.0.1` to keep it local-only |
 | `DATA_DIR` | `./data` | |
 | `MAX_UPLOAD_MB` | `300` | |
-| `TRUST_PROXY` | unset | set when behind a reverse proxy or tunnel |
+| `TRUST_PROXY` | unset | set when behind a reverse proxy or tunnel: how many there are (usually `1`), or their addresses |
 | `SLICER_PATH` | auto-detect | Bambu Studio executable (also settable in Settings) |
 | `SLICER_PROFILES` | auto-detect | Bambu Studio `resources/profiles` folder, if not next to the executable |
 
