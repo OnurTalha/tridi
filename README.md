@@ -89,7 +89,7 @@ On first visit you create the first account. It's the **site owner** and a Maker
 - **Kept apart:** a Maker sees only the requests sent to their own printers, and the files that came with them. That goes for the site owner too. Prices, payments, settings and the cost of a spool are each Maker's own.
 - **What others see of a Maker:** a name (their first name until they set another), a note if they write one, and their printers and filament. Nothing says where they are. How to reach them is shown only to people who sent them a request, and how to pay when someone is about to send one.
 - **Live status** is for the site owner's printers only, because the server connects to printers over its own network. Other Makers start and finish their prints in the Queue by hand.
-- **Deleting a Maker's account** removes their printers and filament. Requests still open are closed, and the people who sent them get an email.
+- **Deleting an account** is something everyone can do themselves, see below.
 
 An update from a version without Makers gives the printers, filament, settings and requests that were there to the first site owner. Everyone else becomes a User.
 
@@ -111,6 +111,21 @@ After their first request, they're a *guest*: they can do what a User can (messa
 - **Against bulk requests:** the page takes up to 10 requests an hour from one visitor, 5 for one email address, and 60 altogether.
 - **Switching it off:** every Maker can turn off *People can send a request without an account* next to their page's address. Visitors then sign up to send a request, and what they picked is kept. It works the same way while email or the app address isn't set up, because nobody could confirm their address.
 - Guests can't become Makers or site owners before they have a password. The site owner sees them marked under **Settings → The site → People**.
+
+## Deleting an account
+
+Everyone can delete their own account under *Your account → Delete your account*: Makers, Users, and guests. It takes the password, or the email address for someone who has no password. It can't be undone, and they get one last email that it's done.
+
+- **What goes:** name, email address, uploaded files, drafts, notes and messages. For a Maker also their printers, filament, prices, page and payment history.
+- **Requests that are waiting** end. The ones they sent are cancelled and the Maker gets an email; the ones in their own queue are declined and the people who sent them get an email.
+- **What Makers keep:** the prints they made for that person, because they're part of their filament and payment history: title, model link (MakerWorld only), settings, colours, grams, price, and whether it's paid. They show as *Deleted account*, and nothing links them to each other or to a person. Requests that were never printed are removed.
+- **What people keep when a Maker leaves:** their own prints and files, without the Maker's name.
+- **Not while something is printing.** Whoever sent the print or is making it can delete their account once it's finished or failed.
+- **The only site owner** has to make someone else a site owner first.
+
+The site owner can delete anyone else's account under **Settings → The site → People**. The same things go and stay, except that it also works during a print: one they sent stays in its Maker's queue as *Deleted account* until it's finished, and one they were making counts as failed.
+
+Backups you made earlier, such as copies of the database, still hold what was in them.
 
 ## From request to print
 
@@ -227,11 +242,12 @@ With email and the **app address** set, the sign-in page also offers **Forgot pa
 
 | Email | Sent to |
 |---|---|
-| New request, change to a request, accepted request cancelled, answer to new details, printer stopped a print, spool below 150 g | the Maker |
+| New request, change to a request, accepted request cancelled, waiting request gone because the person deleted their account, answer to new details, printer stopped a print, spool below 150 g | the Maker |
 | Request accepted, new details to accept or not, print started, ready (with how to pay), failed, declined | the person who sent it |
 | Message on a request | the other side |
 | Link to confirm a request sent without an account | the address entered on the Maker's page |
 | Link for a new password | whoever asked for it, also with emails turned off |
+| Account deleted | whoever deleted their own account, also with emails turned off |
 
 ## Sign in with Google
 

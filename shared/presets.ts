@@ -69,6 +69,9 @@ export const BED_TYPES = ['Textured PEI Plate', 'Cool Plate', 'Engineering Plate
 /** Unsent drafts are kept this many days after they were last opened or edited. */
 export const DRAFT_DAYS = 30;
 
+/** Shown in place of a name. English like the server's other texts; the app translates it. */
+export const DELETED_ACCOUNT = 'Deleted account';
+
 /** Prices are always in Turkish lira. */
 export const CURRENCY = 'TRY';
 export const CURRENCY_SYMBOL = '₺';

@@ -1,5 +1,6 @@
 // Asks the owner which request a print on the printer is, when its name doesn't say so. MakerWorld
 // prints come without a request number, and a project's plates can have names of their own.
+import { personName } from '../lib/format.ts';
 import { t } from '../lib/i18n.tsx';
 import { IconInfo } from './icons.tsx';
 import type { UnknownPrint } from '../../../shared/types.ts';
@@ -9,7 +10,8 @@ const nameOf = (p: UnknownPrint) => p.name.replace(/(\.gcode)?\.3mf$/i, '') || t
 function question(p: UnknownPrint): string {
   if (p.jobs.length > 1) return t('Is this print one of your requests?');
   const { title, userName, nextPlate } = p.jobs[0];
-  return nextPlate ? t('Is this the next plate of “{title}” for {name}?', { title, name: userName }) : t('Is this “{title}” for {name}?', { title, name: userName });
+  const name = personName(userName);
+  return nextPlate ? t('Is this the next plate of “{title}” for {name}?', { title, name }) : t('Is this “{title}” for {name}?', { title, name });
 }
 
 export function UnknownPrints({
@@ -44,7 +46,7 @@ export function UnknownPrints({
                 <li key={j.id}>
                   <span className="grow">
                     <b>{j.title}</b>
-                    <span className="small muted"> · {j.nextPlate ? t('{name}, next plate', { name: j.userName }) : j.userName}</span>
+                    <span className="small muted"> · {j.nextPlate ? t('{name}, next plate', { name: personName(j.userName) }) : personName(j.userName)}</span>
                   </span>
                   <button className="btn btn-sm" disabled={busy} onClick={() => onAnswer(p, j)} aria-label={t('It’s “{title}”', { title: j.title })}>
                     {t("It's this one")}

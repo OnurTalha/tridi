@@ -77,6 +77,7 @@ Only the site owner's printers have live status and automatic tracking, because 
 
 ## Done
 
+- **Deleting an account:** everyone can delete their own account from their account page. Waiting requests end, with an email to the other side. Makers keep what they printed for someone (title, colours, price, paid or not) without saying who it was. *2027-01-01*
 - **Requests without an account:** on a Maker's own page, people send a request with a name and an email address. They confirm it with a link by email, and the links in later emails bring them back to it. Setting a password makes it an account. *2027-01-01*
 - **A Maker's own page:** a Maker can switch on a page to share. Anyone with the link pastes a MakerWorld link and sees the price before signing up. *2027-01-01*
 - **Changing a waiting request and printing again:** people change colours, copies, settings or notes of a request while it waits, and it keeps its place in the queue. This replaces the idea that cancelling puts a request back as a draft. *Print again* makes a new draft from a request that's over. *2027-01-01*

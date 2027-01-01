@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Badge, LayerProgress, Swatch } from './ui.tsx';
 import { ChangeDetails } from './JobChange.tsx';
 import { IconCube, IconLink } from './icons.tsx';
-import { JOB_STATUS, clock, date, duration, grams, money, relative } from '../lib/format.ts';
+import { JOB_STATUS, clock, date, duration, grams, money, personName, relative } from '../lib/format.ts';
 import { t, tm, tr } from '../lib/i18n.tsx';
 import type { Job, MakerContact } from '../../../shared/types.ts';
 
@@ -53,7 +53,7 @@ export function JobCard({ job, showUser, actions, highlight }: { job: Job; showU
         </div>
 
         <div className="job-meta">
-          {showUser && <b className="nowrap">{job.userName}</b>}
+          {showUser && <b className="nowrap">{personName(job.userName)}</b>}
           <span>{job.printerName ?? t('No printer')}</span>
           {!showUser && job.maker && job.maker.id !== job.userId && <span>{job.maker.name}</span>}
           {job.quantity > 1 && <span className="fig">× {job.quantity}</span>}

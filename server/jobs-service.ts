@@ -21,7 +21,7 @@ function setStatus(id: number, status: JobStatus, extra: Record<string, string |
 }
 
 /** Marks the printer idle once nothing is printing on it any more. */
-export function releasePrinter(printerId: number | null) {
+function releasePrinter(printerId: number | null) {
   if (printerId === null) return;
   const printing = db.prepare("SELECT 1 FROM jobs WHERE printer_id = ? AND status = 'printing'").get(printerId);
   if (!printing) db.prepare("UPDATE printers SET status = 'idle' WHERE id = ? AND status IN ('printing', 'paused')").run(printerId);
@@ -181,6 +181,7 @@ export function cancelJob(job: Job, note: string): Job {
 
 export function requeueJob(job: Job): Job {
   if (job.status === 'queued' || job.status === 'printing') throw conflict('This print is already active.');
+  if (job.userDeleted) throw conflict('Whoever sent this has deleted their account.');
   db.prepare('UPDATE job_filaments SET used_grams = NULL WHERE job_id = ?').run(job.id);
   // The Maker put it back themselves, so they mean to print it.
   setStatus(job.id, 'queued', { started_at: null, finished_at: null, status_note: '', accepted_at: job.acceptedAt ?? nowIso() });

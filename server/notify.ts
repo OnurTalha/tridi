@@ -234,6 +234,23 @@ export function notifyPasswordReset(userId: number, token: string): void {
   });
 }
 
+/** The last email to someone who deleted their account, also so they hear of it if it wasn't them. `kept`: Makers still have prints of theirs. */
+export function notifyAccountDeleted(r: { email: string; name: string; language: string }, kept: boolean): void {
+  const { lang } = toRecipient(r);
+  const { tx } = forLang(lang);
+  fireAndForget({
+    to: r.email,
+    lang,
+    subject: tx('Your account is deleted'),
+    heading: tx('Your account is deleted'),
+    lines: [
+      tx('Hi {name}, your account, your files and your messages are gone.', { name: first(r.name) }),
+      ...(kept ? [tx('Makers keep a record of what they printed for you, such as the title, colours and price. It doesn’t say who it was for.')] : []),
+    ],
+    footer: tx('This is the last email about this account.'),
+  });
+}
+
 /** Asks someone without an account whether this email address is theirs. Throws when it couldn't be sent. */
 export async function askToConfirm(p: PendingRequest): Promise<void> {
   const lang = isLang(p.language) ? p.language : 'en';
@@ -298,8 +315,8 @@ export function notifyAccepted(job: Job): void {
   });
 }
 
-/** An accepted request was cancelled: the Maker was counting on it. */
-export function notifyCancelled(job: Job): void {
+/** An accepted request was cancelled: the Maker was counting on it. `closed`: because the person deleted their account. */
+export function notifyCancelled(job: Job, closed = false): void {
   const m = otherMaker(job);
   if (!m) return;
   const { tx } = forLang(m.lang);
@@ -309,7 +326,7 @@ export function notifyCancelled(job: Job): void {
     lang: m.lang,
     subject: tx('{name} cancelled: {title}', v),
     heading: tx('{name} cancelled the request', v),
-    lines: [tx('“{title}” left your queue, so you don’t need to print it.', v)],
+    lines: [closed ? tx('{name} deleted their account, so “{title}” left your queue. You don’t need to print it.', v) : tx('“{title}” left your queue, so you don’t need to print it.', v)],
     button: { label: tx('Open the queue'), path: '/queue' },
   });
 }

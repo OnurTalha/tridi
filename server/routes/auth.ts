@@ -17,6 +17,7 @@ import {
 } from '../auth.ts';
 import { appOrigin, finishGoogle, googleEnabled, localPath, startGoogle, type GoogleAttempt, type GoogleProfile } from '../google.ts';
 import { HttpError, badRequest, bodyOf, conflict, emailOf, oneOf, str } from '../http.ts';
+import { accountClosing, deleteAccount } from '../accounts.ts';
 import { limiter } from '../limit.ts';
 import { RESET_MINUTES, canEmailLinks, notifyPasswordReset } from '../notify.ts';
 import { LANGUAGES, isLang } from '../../shared/i18n.ts';
@@ -342,4 +343,31 @@ authRouter.patch('/me', requireUser, (req, res) => {
     startSession(res, req, user.id);
   }
   res.json({ user: toUser(db.prepare('SELECT * FROM users WHERE id = ?').get(user.id)!) });
+});
+
+/** What deleting their account would do. */
+authRouter.get('/me/closing', requireUser, (_req, res) => {
+  res.json(accountClosing(me(res)));
+});
+
+/** Deletes their own account, for good. Takes the password, or the email address when they have none. */
+authRouter.delete('/me', requireUser, (req, res) => {
+  const user = me(res);
+  const ip = req.ip ?? 'unknown';
+  failures.check(ip);
+  const b = bodyOf(req);
+  if (user.hasPassword) {
+    const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(user.id)!;
+    if (typeof b.password !== 'string' || !verifyPassword(b.password, String(row.password_hash))) {
+      failures.add(ip);
+      throw badRequest('Your password is incorrect.');
+    }
+  } else if (typeof b.email !== 'string' || b.email.trim().toLowerCase() !== user.email.toLowerCase()) {
+    throw badRequest('That isn’t the email address of this account.');
+  }
+  const { blocked } = accountClosing(user);
+  if (blocked) throw conflict(blocked);
+  deleteAccount(user.id, true);
+  endSession(req, res);
+  res.json({ ok: true });
 });

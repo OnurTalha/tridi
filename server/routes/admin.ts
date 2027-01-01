@@ -6,9 +6,8 @@ import { getSettings, saveSettings } from '../settings.ts';
 import { languageOf, lastEmailError, sendMail, testMail } from '../notify.ts';
 import { slicerStatus } from '../slicer/index.ts';
 import { syncLinks } from '../bambu.ts';
-import { failJob, rejectJob, releasePrinter } from '../jobs-service.ts';
-import { listJobs } from '../repo.ts';
-import type { JobStatus, OwnerSettings, Settings, UserSummary } from '../../shared/types.ts';
+import { deleteAccount } from '../accounts.ts';
+import type { OwnerSettings, Settings, UserSummary } from '../../shared/types.ts';
 
 export const settingsRouter = Router();
 export const usersRouter = Router();
@@ -66,17 +65,23 @@ usersRouter.get('/', requireAdmin, (_req, res) => {
       `SELECT u.*,
          (SELECT COUNT(*) FROM jobs j WHERE j.user_id = u.id) AS jobs,
          (SELECT COUNT(*) FROM jobs j WHERE (j.user_id = u.id OR j.maker_id = u.id) AND j.status IN ('queued', 'printing')) AS open
-       FROM users u ORDER BY u.role, u.kind, u.name`,
+       FROM users u WHERE u.email != '' ORDER BY u.role, u.kind, u.name`,
     )
     .all();
   const out: UserSummary[] = rows.map((r) => ({ ...toUser(r), jobs: Number(r.jobs), open: Number(r.open) }));
   res.json(out);
 });
 
+/** Not the one that stands for deleted accounts (accounts.ts). */
+function findUser(id: number) {
+  const r = db.prepare("SELECT * FROM users WHERE id = ? AND email != ''").get(id);
+  if (!r) throw notFound('User not found.');
+  return r;
+}
+
 usersRouter.patch('/:id', requireAdmin, (req, res) => {
   const id = idParam(req);
-  const target = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
-  if (!target) throw notFound('User not found.');
+  const target = findUser(id);
   const b = bodyOf(req);
   if (b.name !== undefined) db.prepare('UPDATE users SET name = ? WHERE id = ?').run(str(b.name, 'Name', { max: 80 }), id);
   if (b.role !== undefined) {
@@ -99,18 +104,8 @@ usersRouter.patch('/:id', requireAdmin, (req, res) => {
 
 usersRouter.delete('/:id', requireAdmin, (req, res) => {
   const id = idParam(req);
-  if (id === me(res).id) throw conflict("You can't delete your own account.");
-  // Their open requests end here: the site owner can't see other people's requests, so can't close them first.
-  const statuses: JobStatus[] = ['queued', 'printing'];
-  for (const job of listJobs({ makerId: id, statuses })) {
-    if (job.userId === id) continue;
-    const note = "The Maker's account was closed.";
-    if (job.status === 'queued') rejectJob(job, note);
-    else failJob(job, note, undefined);
-  }
-  const sent = listJobs({ userId: id, statuses });
-  db.prepare('DELETE FROM users WHERE id = ?').run(id);
-  for (const job of sent) releasePrinter(job.printerId);
-  syncLinks();
+  if (id === me(res).id) throw conflict('You can delete your own account on your account page.');
+  findUser(id);
+  deleteAccount(id, false);
   res.json({ ok: true });
 });

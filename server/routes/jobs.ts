@@ -189,6 +189,7 @@ jobsRouter.get('/:id', requireUser, (req, res) => {
 /** File downloads named "PD12 Title.ext" so the printer's job name can be matched back to this job. */
 jobsRouter.get('/:id/download', requireUser, (req, res) => {
   const job = accessibleJob(idParam(req), res);
+  if (job.userDeleted) throw notFound('Whoever sent this has deleted their account.');
   const upload = accessibleUpload(job.uploadId, res);
   if (upload.format === 'makerworld') throw notFound("This print is from MakerWorld, so there's no file here. Open it on MakerWorld.");
   const safeTitle = job.title.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) || 'print';

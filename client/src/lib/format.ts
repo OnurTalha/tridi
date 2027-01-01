@@ -1,7 +1,7 @@
 import type { JobStatus, PrinterStatus } from '../../../shared/types.ts';
 import type { Tone } from '../components/ui.tsx';
 import { formatDuration } from '../../../shared/i18n.ts';
-import { CURRENCY } from '../../../shared/presets.ts';
+import { CURRENCY, DELETED_ACCOUNT } from '../../../shared/presets.ts';
 import { getLang, locale, t } from './i18n.tsx';
 
 /** "1 h 36 min" / "1 sa 36 dk". */
@@ -85,6 +85,9 @@ export const PRINTER_STATUS: Record<PrinterStatus, { readonly label: string; ton
   maintenance: { get label() { return t('Maintenance'); }, tone: 'warning' },
   offline: { get label() { return t('Offline'); }, tone: 'neutral' },
 };
+
+/** Someone's name as others see it, also after they deleted their account. */
+export const personName = (name: string) => (name === DELETED_ACCOUNT ? t('Deleted account') : name);
 
 export function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] ?? name;

@@ -151,6 +151,20 @@ export interface GuestSent {
   problem: string;
 }
 
+/** What deleting the signed-in person's account would do. */
+export interface AccountClosing {
+  /** Why it can't be done right now, or ''. */
+  blocked: string;
+  /** Requests of theirs that are waiting, and get cancelled. */
+  cancels: number;
+  /** Requests waiting in their queue, which get declined. */
+  declines: number;
+  /** Whether Makers keep prints they made for them, without the name. */
+  kept: boolean;
+  /** What Makers haven't marked as paid yet. */
+  owed: { maker: string; amount: number }[];
+}
+
 /** The site's own settings, for the site owner only. */
 export interface Settings {
   shopName: string;
@@ -730,6 +744,8 @@ export interface Job {
   id: number;
   userId: number;
   userName: string;
+  /** Whoever sent it has deleted their account. The Maker keeps the print, without its files. */
+  userDeleted: boolean;
   uploadId: string;
   filename: string;
   format: ModelFormat;
