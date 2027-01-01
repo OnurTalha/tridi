@@ -33,6 +33,8 @@ export function toUser(r: Record<string, unknown>): User {
     role: r.role === 'admin' ? 'admin' : 'user',
     emailNotify: Number(r.email_notify ?? 1) === 1,
     language: isLang(r.language) ? r.language : '',
+    google: !!r.google_sub,
+    hasPassword: !!r.password_hash,
     createdAt: String(r.created_at),
   };
 }
@@ -60,7 +62,7 @@ export function endAllSessions(userId: number): void {
   db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
 }
 
-function readCookie(req: Request, name: string): string | null {
+export function readCookie(req: Request, name: string): string | null {
   const header = req.headers.cookie;
   if (!header) return null;
   for (const part of header.split(';')) {

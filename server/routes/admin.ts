@@ -12,7 +12,7 @@ export const usersRouter = Router();
 
 function ownerSettings(): OwnerSettings {
   const s = getSettings();
-  return { ...s, smtpPass: '', smtpPassSet: s.smtpPass !== '', emailError: lastEmailError, slicer: slicerStatus() };
+  return { ...s, smtpPass: '', smtpPassSet: s.smtpPass !== '', googleClientSecret: '', googleClientSecretSet: s.googleClientSecret !== '', emailError: lastEmailError, slicer: slicerStatus() };
 }
 
 settingsRouter.get('/', requireUser, (_req, res) => {
@@ -56,6 +56,12 @@ settingsRouter.put('/', requireAdmin, (req, res) => {
   if (b.smtpUser !== undefined) patch.smtpUser = optStr(b.smtpUser, 'SMTP username', 200);
   if (typeof b.smtpPass === 'string' && b.smtpPass !== '') patch.smtpPass = b.smtpPass.slice(0, 500);
   if (b.smtpFrom !== undefined) patch.smtpFrom = optStr(b.smtpFrom, 'From address', 200);
+  if (b.googleClientId !== undefined) {
+    const id = optStr(b.googleClientId, 'Client ID', 200);
+    if (id && !/^[\w-]+\.apps\.googleusercontent\.com$/.test(id)) throw badRequest('The client ID should end with .apps.googleusercontent.com');
+    patch.googleClientId = id;
+  }
+  if (typeof b.googleClientSecret === 'string' && b.googleClientSecret.trim() !== '') patch.googleClientSecret = b.googleClientSecret.trim().slice(0, 500);
   if (b.slicerPath !== undefined) patch.slicerPath = optStr(b.slicerPath, 'Slicer path', 500);
   for (const k of ['smtpSecure', 'notifyOwner', 'autoTrack', 'slicerEnabled'] as const) {
     if (b[k] !== undefined) patch[k] = bool(b[k]);

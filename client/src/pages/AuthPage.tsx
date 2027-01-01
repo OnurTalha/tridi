@@ -1,20 +1,37 @@
-import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { api, errorMessage } from '../api.ts';
 import { useAuth } from '../lib/auth.tsx';
 import { Logo } from '../components/Logo.tsx';
 import { ThemeToggle } from '../components/ThemeToggle.tsx';
 import { APP_NAME } from '../../../shared/presets.ts';
-import { ErrorNote, Field } from '../components/ui.tsx';
+import { ErrorNote, Field, Notice } from '../components/ui.tsx';
+import { GoogleButton } from '../components/GoogleButton.tsx';
 import { LanguageSwitch, getLang, t, tr } from '../lib/i18n.tsx';
 
 type Mode = 'login' | 'register' | 'setup';
 
+/** What to say when someone comes back from Google without being signed in. Stopping there needs no message. */
+function googleProblem(result: string | null): string | null {
+  if (result === 'failed') return t("Signing in with Google didn't work. Try again, or use your email and password.");
+  if (result === 'off') return t('Signing in with Google is off right now. Use your email and password.');
+  if (result === 'busy') return t('Too many new accounts from here. Please wait an hour and try again.');
+  return null;
+}
+
 export function AuthPage({ mode: requested }: { mode: 'login' | 'register' }) {
   const { me, refresh } = useAuth();
   const mode: Mode = me.needsSetup ? 'setup' : requested;
+  const from = (useLocation().state as { from?: string } | null)?.from;
+  const [params, setParams] = useSearchParams();
+  // Kept here, because the address is cleaned up straight away so a reload doesn't show an old message.
+  const [googleResult, setGoogleResult] = useState(() => params.get('google'));
+  useEffect(() => {
+    if (params.has('google')) setParams({}, { replace: true });
+  }, [params, setParams]);
+  const connecting = mode === 'login' ? me.googleEmail : null;
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(connecting ?? '');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -23,6 +40,7 @@ export function AuthPage({ mode: requested }: { mode: 'login' | 'register' }) {
     e.preventDefault();
     setBusy(true);
     setError(null);
+    setGoogleResult(null);
     try {
       // New accounts start in the language they signed up in.
       const language = getLang();
@@ -61,13 +79,28 @@ export function AuthPage({ mode: requested }: { mode: 'login' | 'register' }) {
             <h1>{copy.title}</h1>
             <p className="lead">{copy.lead}</p>
           </div>
+          {connecting ? (
+            <Notice tone="info">
+              {tr('<b>{email}</b> already has an account here. Enter its password once to connect Google, and you won\'t need it again. Forgot it? Ask the printer owner for a new one.', {
+                email: connecting,
+              })}
+            </Notice>
+          ) : (
+            me.google &&
+            mode !== 'setup' && (
+              <>
+                <GoogleButton from={from} language={getLang()} block />
+                <div className="or">{t('or with your email')}</div>
+              </>
+            )
+          )}
           {mode !== 'login' && (
             <Field label={t('Your name')}>
               <input type="text" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required autoFocus />
             </Field>
           )}
           <Field label={t('Email')}>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required autoFocus={mode === 'login'} />
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required autoFocus={mode === 'login' && !connecting} />
           </Field>
           <Field label={t('Password')} hint={mode !== 'login' ? t('At least 6 characters.') : undefined}>
             <input
@@ -77,9 +110,10 @@ export function AuthPage({ mode: requested }: { mode: 'login' | 'register' }) {
               autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
               minLength={mode === 'login' ? undefined : 6}
               required
+              autoFocus={!!connecting}
             />
           </Field>
-          {error && <ErrorNote>{error}</ErrorNote>}
+          {(error ?? googleProblem(googleResult)) && <ErrorNote>{error ?? googleProblem(googleResult)}</ErrorNote>}
           <button className="btn btn-primary btn-lg btn-block" disabled={busy}>
             {busy ? <span className="spinner" /> : copy.button}
           </button>
