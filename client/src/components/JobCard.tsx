@@ -14,9 +14,23 @@ function hostOf(url: string): string {
   }
 }
 
+/** Where a request stands. One that waits says whether the Maker has accepted it; nobody accepts their own prints. */
+export function JobBadge({ job, asMaker }: { job: Job; asMaker?: boolean }) {
+  if (job.change) return asMaker ? <Badge tone="paused">{t('Waiting for an answer')}</Badge> : <Badge tone="warning">{t('Needs your answer')}</Badge>;
+  if (job.status === 'queued' && job.maker && job.maker.id !== job.userId) {
+    if (!job.acceptedAt) return <Badge tone="queued">{asMaker ? t('New') : t('Not accepted yet')}</Badge>;
+    return (
+      <Badge tone="queued" glyph="done">
+        {t('Accepted')}
+      </Badge>
+    );
+  }
+  const st = JOB_STATUS[job.status];
+  return <Badge tone={st.tone}>{st.label}</Badge>;
+}
+
 export function JobCard({ job, showUser, actions, highlight }: { job: Job; showUser?: boolean; actions?: ReactNode; highlight?: boolean }) {
   const [thumbFailed, setThumbFailed] = useState(false);
-  const st = JOB_STATUS[job.status];
   const s = job.schedule;
   const progress =
     s && job.status === 'printing'
@@ -35,15 +49,7 @@ export function JobCard({ job, showUser, actions, highlight }: { job: Job; showU
       <div className="job-body">
         <div className="job-head">
           <h3>{job.title}</h3>
-          {job.change ? (
-            showUser ? (
-              <Badge tone="paused">{t('Waiting for an answer')}</Badge>
-            ) : (
-              <Badge tone="warning">{t('Needs your answer')}</Badge>
-            )
-          ) : (
-            <Badge tone={st.tone}>{st.label}</Badge>
-          )}
+          <JobBadge job={job} asMaker={showUser} />
         </div>
 
         <div className="job-meta">

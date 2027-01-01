@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { api, errorMessage } from '../api.ts';
 import { useApi, useTick } from '../lib/useApi.ts';
 import { useToast } from '../lib/toast.tsx';
 import { money } from '../lib/format.ts';
 import { t } from '../lib/i18n.tsx';
 import { JobCard } from '../components/JobCard.tsx';
+import { MessagesButton, useMessages } from '../components/Messages.tsx';
 import { DraftList, useDrafts } from '../components/DraftList.tsx';
 import { DRAFT_DAYS } from '../../../shared/presets.ts';
 import { Empty, Loading } from '../components/ui.tsx';
-import { IconCheck, IconDownload, IconPlus } from '../components/icons.tsx';
+import { IconAgain, IconCheck, IconDownload, IconDraft, IconPlus } from '../components/icons.tsx';
 import type { Job, MakerContact } from '../../../shared/types.ts';
 
 /** What's still to pay, per Maker. Your own prints on your own printers don't count. */
@@ -26,11 +27,13 @@ function owedPerMaker(jobs: Job[]): { maker: MakerContact; amount: number }[] {
 
 export function MyPrintsPage() {
   const toast = useToast();
+  const navigate = useNavigate();
   const [params] = useSearchParams();
   const newId = Number(params.get('new')) || null;
   const jobs = useApi<Job[]>('/jobs', { poll: 30_000 });
   const drafts = useDrafts();
   const [busy, setBusy] = useState<number | null>(null);
+  const messages = useMessages(jobs.reload);
   useTick();
 
   useEffect(() => {
@@ -48,6 +51,18 @@ export function MyPrintsPage() {
     } catch (err) {
       toast(errorMessage(err), 'error');
     } finally {
+      setBusy(null);
+    }
+  }
+
+  /** A new draft with the same file and choices, to check and send. */
+  async function again(job: Job) {
+    setBusy(job.id);
+    try {
+      const { uploadId } = await api<{ uploadId: string }>(`/jobs/${job.id}/again`, { method: 'POST' });
+      navigate(`/new?draft=${uploadId}`);
+    } catch (err) {
+      toast(errorMessage(err), 'error');
       setBusy(null);
     }
   }
@@ -136,6 +151,12 @@ export function MyPrintsPage() {
                         <IconCheck /> {t('Continue with the new details')}
                       </button>
                     )}
+                    <MessagesButton job={j} onOpen={messages.open} />
+                    {j.status === 'queued' && !j.change && (
+                      <Link to={`/new?change=${j.id}`} className="btn btn-sm">
+                        <IconDraft /> {t('Change')}
+                      </Link>
+                    )}
                     {!j.makerworld && (
                       <a className="btn btn-sm" href={`/api/jobs/${j.id}/download`}>
                         <IconDownload /> {t('File')}
@@ -155,12 +176,24 @@ export function MyPrintsPage() {
             <section className="stack section">
               <h2>{t('History')}</h2>
               {past.map((j) => (
-                <JobCard key={j.id} job={j} />
+                <JobCard
+                  key={j.id}
+                  job={j}
+                  actions={
+                    <>
+                      <button className="btn btn-sm" onClick={() => again(j)} disabled={busy === j.id}>
+                        <IconAgain /> {t('Print again')}
+                      </button>
+                      <MessagesButton job={j} onOpen={messages.open} />
+                    </>
+                  }
+                />
               ))}
             </section>
           )}
         </>
       )}
+      {messages.modal}
     </>
   );
 }

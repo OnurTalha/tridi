@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
-import { db } from '../db.ts';
+import { db, tx } from '../db.ts';
 import {
   currentUser,
   endAllSessions,
@@ -9,12 +9,15 @@ import {
   me,
   readCookie,
   requireUser,
+  sha256,
   startSession,
   toUser,
   verifyPassword,
 } from '../auth.ts';
 import { appOrigin, finishGoogle, googleEnabled, localPath, startGoogle, type GoogleAttempt, type GoogleProfile } from '../google.ts';
 import { HttpError, badRequest, bodyOf, conflict, oneOf, str } from '../http.ts';
+import { limiter } from '../limit.ts';
+import { RESET_MINUTES, canEmailLinks, notifyPasswordReset } from '../notify.ts';
 import { LANGUAGES, isLang } from '../../shared/i18n.ts';
 import { getSettings } from '../settings.ts';
 import type { Kind, MeResponse } from '../../shared/types.ts';
@@ -40,33 +43,14 @@ function readPassword(v: unknown, field = 'Password'): string {
 /** Maker or User. null when they haven't said: the app asks on their first visit. */
 const readKind = (v: unknown): Kind | null => (v === 'maker' || v === 'user' ? v : null);
 
+const MINUTE = 60_000;
 // Basic brute-force protection for sign-in: 10 failures per 15 minutes per IP.
-const failures = new Map<string, { count: number; resetAt: number }>();
-function checkRate(ip: string) {
-  const f = failures.get(ip);
-  if (f && f.resetAt > Date.now() && f.count >= 10) {
-    throw new HttpError(429, 'Too many attempts. Please wait a few minutes and try again.');
-  }
-}
-function recordFailure(ip: string) {
-  const f = failures.get(ip);
-  if (!f || f.resetAt < Date.now()) failures.set(ip, { count: 1, resetAt: Date.now() + 15 * 60_000 });
-  else f.count++;
-}
-
+const failures = limiter(10, 15 * MINUTE, 'Too many attempts. Please wait a few minutes and try again.');
 // Anyone can sign up, so limit new accounts to 5 per hour per IP address against bulk sign-ups.
-const signups = new Map<string, { count: number; resetAt: number }>();
-function checkSignupRate(ip: string) {
-  const now = Date.now();
-  for (const [key, s] of signups) if (s.resetAt < now) signups.delete(key);
-  const s = signups.get(ip);
-  if (s && s.count >= 5) throw new HttpError(429, 'Too many new accounts from here. Please wait an hour and try again.');
-}
-function recordSignup(ip: string) {
-  const s = signups.get(ip);
-  if (!s || s.resetAt < Date.now()) signups.set(ip, { count: 1, resetAt: Date.now() + 60 * 60_000 });
-  else s.count++;
-}
+const signups = limiter(5, 60 * MINUTE, 'Too many new accounts from here. Please wait an hour and try again.');
+// Asking for a new password sends an email, so nobody should be able to fill someone's inbox with them.
+const resetsAsked = limiter(10, 60 * MINUTE, 'Too many attempts. Please wait a few minutes and try again.');
+const resetsPerAccount = limiter(3, 60 * MINUTE, '');
 
 authRouter.get('/me', (req, res) => {
   const user = currentUser(res);
@@ -75,6 +59,7 @@ authRouter.get('/me', (req, res) => {
     needsSetup: userCount() === 0,
     google: googleEnabled(),
     googleEmail: user ? null : (waitingFor(req)?.email ?? null),
+    passwordReset: canEmailLinks(),
     shopName: getSettings().shopName,
   };
   res.json(body);
@@ -97,7 +82,7 @@ authRouter.post('/setup', (req, res) => {
 /** Anyone can create an account (there's no invite code). */
 authRouter.post('/register', (req, res) => {
   const ip = req.ip ?? 'unknown';
-  checkSignupRate(ip);
+  signups.check(ip);
   const b = bodyOf(req);
   const name = str(b.name, 'Name', { max: 80 });
   const email = readEmail(b.email);
@@ -108,28 +93,67 @@ authRouter.post('/register', (req, res) => {
   const r = db
     .prepare('INSERT INTO users (name, email, password_hash, language, kind) VALUES (?, ?, ?, ?, ?)')
     .run(name, email, hashPassword(password), isLang(b.language) ? b.language : '', readKind(b.kind));
-  recordSignup(ip);
+  signups.add(ip);
   startSession(res, req, Number(r.lastInsertRowid));
   res.status(201).json({ ok: true });
 });
 
 authRouter.post('/login', (req, res) => {
   const ip = req.ip ?? 'unknown';
-  checkRate(ip);
+  failures.check(ip);
   const b = bodyOf(req);
   const email = typeof b.email === 'string' ? b.email.trim().toLowerCase() : '';
   const password = typeof b.password === 'string' ? b.password : '';
   const row = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
   if (!row || !verifyPassword(password, String(row.password_hash))) {
-    recordFailure(ip);
+    failures.add(ip);
     throw new HttpError(401, 'Email or password is incorrect.');
   }
-  failures.delete(ip);
-  const google = waitingFor(req);
-  if (google && google.email === String(row.email).toLowerCase()) setGoogle(Number(row.id), google.sub);
-  stopWaiting(req, res);
+  failures.forget(ip);
+  connectWaiting(req, res, row);
   startSession(res, req, Number(row.id));
   res.json({ user: toUser(row) });
+});
+
+// ---------- forgotten password ----------
+
+/** Emails a link for a new password. The answer is the same for an email without an account, so it doesn't tell who has one. */
+authRouter.post('/forgot', (req, res) => {
+  const email = readEmail(bodyOf(req).email);
+  if (!canEmailLinks()) throw conflict('This site can’t send that email yet. Ask the site owner for a new password.');
+  resetsAsked.take(req.ip ?? 'unknown');
+  const row = db.prepare('SELECT id FROM users WHERE email = ?').get(email) as { id: number } | undefined;
+  if (row && !resetsPerAccount.full(String(row.id))) {
+    resetsPerAccount.add(String(row.id));
+    const token = crypto.randomBytes(32).toString('base64url');
+    db.prepare('INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(sha256(token), row.id, Date.now() + RESET_MINUTES * MINUTE);
+    notifyPasswordReset(row.id, token);
+  }
+  res.json({ ok: true });
+});
+
+/** Sets the new password and signs them in, everywhere else they're signed out. A link works once. */
+authRouter.post('/reset', (req, res) => {
+  const ip = req.ip ?? 'unknown';
+  failures.check(ip);
+  const b = bodyOf(req);
+  const password = readPassword(b.password);
+  const row = db
+    .prepare('SELECT u.id, u.email FROM password_resets r JOIN users u ON u.id = r.user_id WHERE r.token_hash = ? AND r.expires_at > ?')
+    .get(sha256(typeof b.token === 'string' ? b.token : ''), Date.now());
+  if (!row) {
+    failures.add(ip);
+    throw badRequest('This link has expired or was already used. Ask for a new one.');
+  }
+  const id = Number(row.id);
+  tx(() => {
+    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(password), id);
+    db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(id);
+    endAllSessions(id);
+  });
+  connectWaiting(req, res, row);
+  startSession(res, req, id);
+  res.json({ ok: true });
 });
 
 // ---------- Google ----------
@@ -177,6 +201,13 @@ function stopWaiting(req: Request, res: Response): void {
   if (!key) return;
   waiting.delete(key);
   res.clearCookie(WAITING_COOKIE, { path: '/api/auth' });
+}
+
+/** They've shown the account is theirs, so the Google sign-in that was waiting for that is connected to it. */
+function connectWaiting(req: Request, res: Response, account: Record<string, unknown>): void {
+  const google = waitingFor(req);
+  if (google && google.email === String(account.email).toLowerCase()) setGoogle(Number(account.id), google.sub);
+  stopWaiting(req, res);
 }
 
 /** Off to Google. ?connect=1 adds Google to the account that's signed in. */
@@ -243,15 +274,11 @@ authRouter.get('/google/callback', async (req, res) => {
     return res.redirect('/login');
   }
   const ip = req.ip ?? 'unknown';
-  try {
-    checkSignupRate(ip);
-  } catch {
-    return back('busy');
-  }
+  if (signups.full(ip)) return back('busy');
   const r = db
     .prepare("INSERT INTO users (name, email, password_hash, language, kind, google_sub) VALUES (?, ?, '', ?, ?, ?)")
     .run(profile.name, profile.email, attempt.language, readKind(attempt.kind), profile.sub);
-  recordSignup(ip);
+  signups.add(ip);
   startSession(res, req, Number(r.lastInsertRowid));
   res.redirect(localPath(attempt.from));
 });
@@ -298,6 +325,7 @@ authRouter.patch('/me', requireUser, (req, res) => {
       throw badRequest('Your current password is incorrect.');
     }
     db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(readPassword(b.newPassword, 'New password')), user.id);
+    db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(user.id);
     endAllSessions(user.id);
     startSession(res, req, user.id);
   }

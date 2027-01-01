@@ -23,7 +23,8 @@ export function verifyPassword(password: string, stored: string): boolean {
   return crypto.timingSafeEqual(actual, expected);
 }
 
-const sha256 = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
+/** For secrets that are looked up later: only this is stored. */
+export const sha256 = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
 
 export function toUser(r: Record<string, unknown>): User {
   return {
@@ -119,4 +120,5 @@ export function requireMaker(_req: Request, res: Response, next: NextFunction): 
 
 export function pruneSessions(): void {
   db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
+  db.prepare('DELETE FROM password_resets WHERE expires_at <= ?').run(Date.now());
 }

@@ -7,9 +7,10 @@ import { t } from '../lib/i18n.tsx';
 import { EstimateModal } from '../components/EstimateModal.tsx';
 import { ChangeModal, type NewDetails } from '../components/JobChange.tsx';
 import { JobCard } from '../components/JobCard.tsx';
+import { MessagesButton, canMessage, useMessages } from '../components/Messages.tsx';
 import { UnknownPrints } from '../components/UnknownPrints.tsx';
 import { Badge, Empty, Field, Loading, Modal, Swatch } from '../components/ui.tsx';
-import { IconDownload, IconInfo, IconLink } from '../components/icons.tsx';
+import { IconCheck, IconDownload, IconInfo, IconLink } from '../components/icons.tsx';
 import type { Job, PrinterWithAvailability, UnknownPrint } from '../../../shared/types.ts';
 
 type Action = { kind: 'complete' | 'fail' | 'reject'; job: Job };
@@ -33,6 +34,7 @@ export function QueuePage() {
     unknown.reload();
     if (tab === 'history') history.reload();
   };
+  const messages = useMessages(reloadAll);
 
   async function run(path: string, body: unknown, message: string, method: 'POST' | 'PATCH' | 'DELETE' = 'POST') {
     setBusy(true);
@@ -108,6 +110,17 @@ export function QueuePage() {
 
   const jobActions = (j: Job) => (
     <>
+      {j.status === 'queued' && !j.acceptedAt && !j.change && canMessage(j) && (
+        <button
+          className="btn btn-sm"
+          disabled={busy}
+          onClick={() => run(`/jobs/${j.id}/accept`, undefined, t('Accepted “{title}”.', { title: j.title }))}
+          title={t('Tell {name} you’ll print it', { name: j.userName })}
+        >
+          <IconCheck /> {t('Accept')}
+        </button>
+      )}
+      <MessagesButton job={j} asMaker onOpen={messages.open} />
       {j.makerworld ? (
         <>
           <a className="btn btn-sm" href={j.makerworld.url} target="_blank" rel="noreferrer" title={t('Print it from there with Open in Bambu Studio')}>
@@ -275,8 +288,10 @@ export function QueuePage() {
       ) : history.loading ? (
         <Loading />
       ) : (
-        <HistoryTable jobs={history.data ?? []} onPatch={patch} onRequeue={(j) => run(`/jobs/${j.id}/requeue`, {}, t('Back in the queue.'))} />
+        <HistoryTable jobs={history.data ?? []} onPatch={patch} onRequeue={(j) => run(`/jobs/${j.id}/requeue`, {}, t('Back in the queue.'))} onMessages={messages.open} />
       )}
+
+      {messages.modal}
 
       {correcting && (
         <EstimateModal
@@ -390,10 +405,12 @@ function HistoryTable({
   jobs,
   onPatch,
   onRequeue,
+  onMessages,
 }: {
   jobs: Job[];
   onPatch: (job: Job, body: Record<string, unknown>, message: string) => void;
   onRequeue: (job: Job) => void;
+  onMessages: (job: Job) => void;
 }) {
   const [filter, setFilter] = useState<'all' | 'unpaid'>('unpaid');
   const unpaid = jobs.filter((j) => j.status === 'completed' && !j.paid);
@@ -464,11 +481,14 @@ function HistoryTable({
                     )}
                   </td>
                   <td>
-                    {(j.status === 'failed' || j.status === 'cancelled' || j.status === 'rejected') && (
-                      <button className="btn btn-sm" onClick={() => onRequeue(j)}>
-                        {t('Requeue')}
-                      </button>
-                    )}
+                    <div className="row table-actions">
+                      <MessagesButton job={j} asMaker onOpen={onMessages} />
+                      {(j.status === 'failed' || j.status === 'cancelled' || j.status === 'rejected') && (
+                        <button className="btn btn-sm" onClick={() => onRequeue(j)}>
+                          {t('Requeue')}
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

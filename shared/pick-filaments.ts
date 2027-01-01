@@ -1,5 +1,5 @@
-import { colorDistance, materialMatches } from '../../../shared/color.ts';
-import type { Filament, ModelSlot } from '../../../shared/types.ts';
+import { colorDistance, materialMatches } from './color.ts';
+import type { Filament, ModelSlot } from './types.ts';
 
 /** Picks a sensible spool for each slot: matching material, closest colour, enough stock, loaded in the AMS if possible. */
 export function autoPickFilaments(slots: ModelSlot[], filaments: Filament[], estimateGrams = 0): Record<number, number | null> {

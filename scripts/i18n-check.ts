@@ -59,6 +59,7 @@ const SERVER_PATTERNS = [
   new RegExp(String.raw`warnings\.push\(\s*${LIT}`, 'g'),
   new RegExp(String.raw`\bnone\(\s*${LIT}`, 'g'),
   new RegExp(String.raw`\berror:\s*!?[^'"\`\n]*\?\s*${LIT}`, 'g'),
+  new RegExp(String.raw`\blimiter\([^'"]*${LIT}`, 'g'),
   new RegExp(String.raw`\bthis\.error\s*=\s*${LIT}`, 'g'),
   new RegExp(String.raw`\blabel:\s*${LIT}`, 'g'),
   // field names given to validators: str(b.name, 'Name')

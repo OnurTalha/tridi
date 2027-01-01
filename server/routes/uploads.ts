@@ -207,6 +207,47 @@ uploadsRouter.post('/makerworld', requireUser, async (req, res) => {
   res.status(201).json(toUploadInfo(db.prepare('SELECT * FROM uploads WHERE id = ?').get(id) as unknown as UploadRow, user.id));
 });
 
+/**
+ * A new draft with the same file or MakerWorld profile, for printing something again. The model itself
+ * is shared on the disk (a second name for the same file, which stays until both are deleted), but the
+ * picture is copied, because a draft's can be replaced. What was sliced is sliced again when needed.
+ */
+export function copyUpload(row: UploadRow, draft: PrintDraft): string {
+  const id = crypto.randomUUID();
+  const from = uploadDir(row.id);
+  const to = uploadDir(id);
+  fs.mkdirSync(to, { recursive: true });
+  try {
+    for (const e of fs.readdirSync(from, { withFileTypes: true })) {
+      if (!e.isFile()) continue;
+      const [a, b] = [path.join(from, e.name), path.join(to, e.name)];
+      if (!e.name.startsWith('thumbnail.')) {
+        try {
+          fs.linkSync(a, b);
+          continue;
+        } catch {
+          /* not every disk can do that: copy it */
+        }
+      }
+      fs.copyFileSync(a, b);
+    }
+    db.prepare('INSERT INTO uploads (id, user_id, filename, size, format, analysis, draft, draft_updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(
+      id,
+      row.user_id,
+      row.filename,
+      row.size,
+      row.format,
+      row.analysis,
+      JSON.stringify(sanitizeDraft(draft)),
+      nowIso(),
+    );
+  } catch (err) {
+    fs.rmSync(to, { recursive: true, force: true });
+    throw err;
+  }
+  return id;
+}
+
 /** Another profile or other plates of the same MakerWorld model, for a draft. */
 uploadsRouter.put('/:id/makerworld', requireUser, async (req, res) => {
   const row = ownUpload(String(req.params.id), res);

@@ -63,8 +63,49 @@ export interface MakerSettings {
   minCharge: number;
   roundTo: number;
   wastePct: number;
-  /** Email them about new requests, printer problems and low filament. */
+  /** Email them about requests, messages, printer problems and low filament. */
   notifyOwner: boolean;
+  /** Their own page, for anyone with the link: what they print with, and what a MakerWorld model costs. */
+  pageOn: boolean;
+  /** The last part of the page's address: triditr.com/m/<pageAddress>. Empty until it's first switched on. */
+  pageAddress: string;
+}
+
+// ---------- a Maker's own page ----------
+// Anyone with the link sees it without signing in, so it has only what's needed to pick and to get a price.
+
+export interface PagePrinter extends Pick<Printer, 'id' | 'name' | 'model' | 'status' | 'buildX' | 'buildY' | 'buildZ' | 'nozzle' | 'maxColors'> {
+  availability: Pick<PrinterAvailability, 'available' | 'freeNow' | 'nextFreeAt'>;
+}
+
+export interface PageSpool extends Pick<Filament, 'id' | 'material' | 'brand' | 'colorName' | 'colorHex'> {
+  /** In a printer's AMS right now. */
+  loaded: boolean;
+  inStock: boolean;
+}
+
+export interface MakerPage {
+  address: string;
+  maker: MakerInfo;
+  printers: PagePrinter[];
+  spools: PageSpool[];
+}
+
+/** What a visitor picked on a Maker's page. Without `filaments`, the closest spools are picked for them. */
+export interface PageQuoteRequest {
+  link: string;
+  profileId: number;
+  plates: number[];
+  printerId: number;
+  quantity: number;
+  filaments?: QuoteRequest['filaments'];
+}
+
+export interface PageQuote {
+  slots: ModelSlot[];
+  /** The spools this price is for. */
+  filaments: QuoteRequest['filaments'];
+  quote: Quote;
 }
 
 /** The site's own settings, for the site owner only. */
@@ -559,6 +600,8 @@ export interface DraftSummary {
 }
 
 export interface QuoteRequest {
+  /** A waiting request that's being changed: what it has reserved is free for it. */
+  jobId?: number;
   uploadId: string;
   printerId: number;
   settings: PrintSettings;
@@ -624,6 +667,8 @@ export interface Quote {
   paymentInfo: string;
   issues: QuoteIssue[];
   canSubmit: boolean;
+  /** A waiting request being changed, with nothing yet that affects these numbers: they're the ones agreed on. */
+  agreed?: boolean;
 }
 
 export type JobStatus = 'queued' | 'printing' | 'completed' | 'failed' | 'cancelled' | 'rejected';
@@ -682,6 +727,37 @@ export interface Job {
    * whether the printer still has to start the next one. null when it's a single print.
    */
   plates: { total: number; done: number; waiting: boolean } | null;
+  /** When the Maker said they'd print it, or null. A request they start right away counts as accepted. */
+  acceptedAt: string | null;
+  /** Messages on the request, and how many each side hasn't read. */
+  messages: { total: number; newForUser: number; newForMaker: number };
+}
+
+/** One message on a request, as one of its two sides sees it. */
+export interface JobMessage {
+  id: number;
+  mine: boolean;
+  text: string;
+  at: string;
+}
+
+export interface JobThread {
+  jobId: number;
+  title: string;
+  /** Who the reader is writing with. */
+  other: string;
+  messages: JobMessage[];
+}
+
+/** A request with messages the signed-in person hasn't read. */
+export interface UnreadThread {
+  jobId: number;
+  title: string;
+  /** Who wrote. */
+  from: string;
+  count: number;
+  /** They're the request's Maker, rather than the person who sent it. */
+  asMaker: boolean;
 }
 
 /** A print Tridi saw on a printer that may be one of the requests, for the owner to say which. */
@@ -717,5 +793,7 @@ export interface MeResponse {
   google: boolean;
   /** Came back from Google with this email, which already has an account: its password connects the two. */
   googleEmail: string | null;
+  /** "Forgot password?" can email a link. */
+  passwordReset: boolean;
   shopName: string;
 }
