@@ -8,7 +8,7 @@ import { Logo } from '../components/Logo.tsx';
 import { ThemeToggle } from '../components/ThemeToggle.tsx';
 import { ModelViewer } from '../components/ModelViewer.tsx';
 import { Badge, LayerProgress, Swatch } from '../components/ui.tsx';
-import { IconCheck, IconCube, IconDraft, IconLink, IconLock, IconPalette, IconPrice, IconUpload } from '../components/icons.tsx';
+import { IconCheck, IconCube, IconDraft, IconLink, IconLock, IconPalette, IconPrice, IconScale, IconUpload } from '../components/icons.tsx';
 import { twistedVase } from '../lib/demoModel.ts';
 import { LanguageSwitch, t, tr } from '../lib/i18n.tsx';
 import { APP_NAME, CURRENCY_SYMBOL } from '../../../shared/presets.ts';
@@ -35,6 +35,13 @@ const perks = () => [
   { Icon: IconLock, title: t('Your prints stay private'), text: t("Other people can't see your name or what you're printing. Only the Maker who prints it can.") },
 ];
 
+/** What someone with a printer gets. */
+const makerPerks = () => [
+  { Icon: IconPrice, title: t('You set the prices'), text: t('Say what your filament, electricity and printer time cost. People see the price before they send.') },
+  { Icon: IconCheck, title: t('You choose the requests'), text: t('Each one comes with the model, colour, time and price. Print it, suggest changes or decline.') },
+  { Icon: IconScale, title: t('Filament keeps count'), text: t('A finished print comes off its spool, and you see which spools are running low.') },
+];
+
 /** Two columns, with the example card over the stage's corner (styles.css switches at 900px). */
 function useWide() {
   const query = '(min-width: 901px)';
@@ -46,6 +53,22 @@ function useWide() {
     return () => mq.removeEventListener('change', on);
   }, []);
   return wide;
+}
+
+function Perks({ items }: { items: ReturnType<typeof perks> }) {
+  return (
+    <ul className="perks">
+      {items.map(({ Icon, title, text }) => (
+        <li key={title}>
+          <Icon size={20} />
+          <div>
+            <h3>{title}</h3>
+            <p>{text}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 export function LandingPage() {
@@ -199,24 +222,15 @@ export function LandingPage() {
 
         <section className="landing-perks">
           <h2>{t('Made to be easy')}</h2>
-          <ul className="perks">
-            {perks().map(({ Icon, title, text }) => (
-              <li key={title}>
-                <Icon size={20} />
-                <div>
-                  <h3>{title}</h3>
-                  <p>{text}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <Perks items={perks()} />
         </section>
 
         <section className="card landing-makers">
-          <div>
+          <div className="landing-makers-copy">
             <h2>{t('Got a 3D printer?')}</h2>
-            <p className="muted">{t('Sign up as a Maker. Add your printer and the filament you have, set your own prices, and choose which requests you print.')}</p>
+            <p className="muted">{t('Sign up as a Maker and print for other people with the printer you have.')}</p>
           </div>
+          <Perks items={makerPerks()} />
           <Link to="/register?as=maker" className="btn btn-lg">
             {t('Become a Maker')}
           </Link>
