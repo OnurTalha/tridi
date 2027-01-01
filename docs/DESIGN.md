@@ -51,7 +51,8 @@ Tridi means “3D”, and the mark says it in one shape: a solid **D with two sl
 ## Voice
 
 - Plain, warm, specific. Say the number: “Ready around 18:40, two prints ahead of you” — not “Your print will be ready soon!”.
-- Second person to requesters (“your print”), first person for the owner's own screens (“My prints”). No exclamation marks, no emoji in the UI.
+- **Maker** (has a printer) and **User** (wants something printed), with a capital: Üretici and Kullanıcı in Turkish. Name the Maker where there is one (“Mert sent new details”), and never call a Maker's printer “yours” to the people who send prints.
+- Second person for what belongs to the reader (“your print”), first person for the menu (“My prints”). No exclamation marks, no emoji in the UI.
 - Buttons are verbs: Send request / Talep gönder, Save draft / Taslağı kaydet, Mark paid / Ödendi olarak işaretle, Decline / Reddet.
 - Errors say what to do: “Enter grams left, e.g. 750.” Failures are factual, not apologetic: “The printer stopped at layer 148. Filament used: 28 g.”
 - Status words — EN: Draft, Queued, Printing, Ready, Failed, Declined, Owes · TR: Taslak, Sırada, Yazdırılıyor, Hazır, Başarısız, Reddedildi, Borç.

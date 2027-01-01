@@ -4,6 +4,7 @@ import { useSession } from '../lib/auth.tsx';
 import { useApi, useTick } from '../lib/useApi.ts';
 import { useToast } from '../lib/toast.tsx';
 import { PrinterCard } from '../components/PrinterCard.tsx';
+import { MakerPrinters } from '../components/MakerPrinters.tsx';
 import { Empty, ErrorNote, Field, Loading, Modal } from '../components/ui.tsx';
 import { IconAlert, IconCheck, IconPlus } from '../components/icons.tsx';
 import { BED_TYPES, CURRENCY_SYMBOL, PRINTER_PRESETS } from '../../../shared/presets.ts';
@@ -18,9 +19,9 @@ function toLocalInput(iso: string | null): string {
 }
 
 export function PrintersPage() {
-  const { isAdmin } = useSession();
+  const { isMaker } = useSession();
   const toast = useToast();
-  const printers = useApi<PrinterWithAvailability[]>('/printers', { poll: 30_000 });
+  const printers = useApi<PrinterWithAvailability[]>(isMaker ? '/printers?mine=1' : '/printers', { poll: 30_000 });
   const [editing, setEditing] = useState<Printer | 'new' | null>(null);
   const [blocking, setBlocking] = useState<Printer | null>(null);
   useTick();
@@ -42,9 +43,9 @@ export function PrintersPage() {
       <div className="page-header">
         <div>
           <h1>{t('Printers')}</h1>
-          <p>{t('What each printer is doing and when it is free next.')}</p>
+          <p>{isMaker ? t('What each of your printers is doing and when it is free next.') : t('What each printer is doing and when it is free next.')}</p>
         </div>
-        {isAdmin && (
+        {isMaker && (
           <button className="btn btn-primary" onClick={() => setEditing('new')}>
             <IconPlus /> {t('Add printer')}
           </button>
@@ -56,48 +57,48 @@ export function PrintersPage() {
           <Empty
             title={t('No printers yet')}
             action={
-              isAdmin ? (
+              isMaker ? (
                 <button className="btn" onClick={() => setEditing('new')}>
                   {t('Add your first printer')}
                 </button>
               ) : undefined
             }
           >
-            {isAdmin ? t('Add each printer you want to share.') : t('The owner has not added any printers yet.')}
+            {isMaker ? t('Add each printer you want to take requests for.') : t('No Maker has added a printer yet.')}
           </Empty>
         </div>
+      ) : !isMaker ? (
+        <MakerPrinters printers={list} heading="h2" showQueue />
       ) : (
         <div className="grid grid-cards">
           {list.map((p) => (
             <PrinterCard
               key={p.id}
               printer={p}
-              isOwner={isAdmin}
+              mine
               showQueue
               actions={
-                isAdmin ? (
-                  <>
-                    <button className="btn btn-sm" onClick={() => setEditing(p)}>
-                      {t('Edit')}
+                <>
+                  <button className="btn btn-sm" onClick={() => setEditing(p)}>
+                    {t('Edit')}
+                  </button>
+                  {!p.availability.current && (
+                    <button className="btn btn-sm" onClick={() => setBlocking(p)}>
+                      {p.busyUntil ? t('Change busy time') : t("I'm using it")}
                     </button>
-                    {!p.availability.current && (
-                      <button className="btn btn-sm" onClick={() => setBlocking(p)}>
-                        {p.busyUntil ? t('Change busy time') : t("I'm using it")}
+                  )}
+                  {p.status === 'maintenance' || p.status === 'offline' ? (
+                    <button className="btn btn-sm" onClick={() => setStatus(p, 'idle')}>
+                      {t('Back in service')}
+                    </button>
+                  ) : (
+                    !p.availability.current && (
+                      <button className="btn btn-sm btn-ghost" onClick={() => setStatus(p, 'maintenance')}>
+                        {t('Maintenance')}
                       </button>
-                    )}
-                    {p.status === 'maintenance' || p.status === 'offline' ? (
-                      <button className="btn btn-sm" onClick={() => setStatus(p, 'idle')}>
-                        {t('Back in service')}
-                      </button>
-                    ) : (
-                      !p.availability.current && (
-                        <button className="btn btn-sm btn-ghost" onClick={() => setStatus(p, 'maintenance')}>
-                          {t('Maintenance')}
-                        </button>
-                      )
-                    )}
-                  </>
-                ) : undefined
+                    )
+                  )}
+                </>
               }
             />
           ))}
@@ -128,7 +129,7 @@ export function PrintersPage() {
   );
 }
 
-/** Lets the owner block a printer for their own (non-app) print. */
+/** Lets a Maker block a printer for their own (non-app) print. */
 function BusyForm({ printer, onClose, onSaved }: { printer: Printer; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
   const [hours, setHours] = useState(2);
@@ -190,6 +191,7 @@ function BusyForm({ printer, onClose, onSaved }: { printer: Printer; onClose: ()
 
 function PrinterForm({ printer, onClose, onSaved }: { printer: Printer | null; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
+  const { isSiteOwner } = useSession();
   const [p, setP] = useState({
     name: printer?.name ?? '',
     model: printer?.model ?? '',
@@ -354,7 +356,11 @@ function PrinterForm({ printer, onClose, onSaved }: { printer: Printer | null; o
           </select>
         </Field>
 
-        {isBambu && (
+        {/* The server connects over its own network, so only the site owner's printers can be reached. */}
+        {isBambu && !isSiteOwner && (
+          <p className="full small muted">{t('Live status isn’t available for this printer. Start and finish its prints by hand in your queue.')}</p>
+        )}
+        {isBambu && isSiteOwner && (
           <div className="full stack connect-box">
             <div>
               <h3>{t('Live status (optional)')}</h3>

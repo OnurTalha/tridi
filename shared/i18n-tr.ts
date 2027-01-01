@@ -45,8 +45,7 @@ export const TR: Record<string, string> = {
   'Check that the app is running, then try again.': 'Uygulamanın çalıştığından emin ol ve tekrar dene.',
   'Try again': 'Tekrar dene',
   'Set up your print desk': 'Baskı masanı kur',
-  'Create the owner account. You can add printers and filament next.': 'Sahip hesabını oluştur. Ardından yazıcı ve filament ekleyebilirsin.',
-  'Create owner account': 'Sahip hesabını oluştur',
+  'Create the site owner’s account. You can add printers and filament next.': 'Site sahibinin hesabını oluştur. Ardından yazıcı ve filament ekleyebilirsin.',
   'Create your account': 'Hesabını oluştur',
   'Create account': 'Hesap oluştur',
   'Welcome back': 'Tekrar hoş geldin',
@@ -63,8 +62,8 @@ export const TR: Record<string, string> = {
   'or with your email': 'ya da e-postanla',
   "Signing in with Google didn't work. Try again, or use your email and password.": 'Google ile giriş yapılamadı. Tekrar dene ya da e-posta ve şifreni kullan.',
   'Signing in with Google is off right now. Use your email and password.': 'Google ile giriş şu an kapalı. E-posta ve şifreni kullan.',
-  "<b>{email}</b> already has an account here. Enter its password once to connect Google, and you won't need it again. Forgot it? Ask the printer owner for a new one.":
-    '<b>{email}</b> ile burada zaten bir hesap var. Google hesabını bağlamak için şifresini bir kez gir; sonra bir daha gerekmez. Unuttuysan yazıcı sahibinden yeni bir şifre iste.',
+  "<b>{email}</b> already has an account here. Enter its password once to connect Google, and you won't need it again. Forgot it? Ask the site owner for a new one.":
+    '<b>{email}</b> ile burada zaten bir hesap var. Google hesabını bağlamak için şifresini bir kez gir; sonra bir daha gerekmez. Unuttuysan site sahibinden yeni bir şifre iste.',
   'Sign in with Google': 'Google ile giriş',
   'Connect your Google account to sign in without your password.': 'Şifre yazmadan giriş yapmak için Google hesabını bağla.',
   'Connected. You can sign in with Google or with your password.': 'Bağlı. Google ile ya da şifrenle giriş yapabilirsin.',
@@ -122,11 +121,11 @@ export const TR: Record<string, string> = {
   'Busy with another print': 'Başka bir baskıyla meşgul',
   "Someone else's print": 'Başkasının baskısı',
   'Busy until {time}': 'Meşgul · boşalma: {time}',
-  'The owner is using it ({rel})': 'Sahibi kullanıyor ({rel})',
+  '{maker} is using it ({rel})': '{maker} kullanıyor ({rel})',
   'Ready for your print': 'Baskına hazır',
   'Nothing printing or waiting.': 'Basılan ya da bekleyen bir şey yok.',
   'Next print is ready to go': 'Sıradaki baskı hazır',
-  'Waiting for the owner to start it.': 'Sahibinin başlatması bekleniyor.',
+  'Waiting for {maker} to start it.': '{maker} başlatınca basılacak.',
   'Loaded filament': 'Takılı filament',
   'printing with it': 'bununla basıyor',
   empty: 'boş',
@@ -160,7 +159,7 @@ export const TR: Record<string, string> = {
   'Add your first spool': 'İlk makaranı ekle',
   'Add each spool you have so people can pick colours and you can track what is left.':
     'Elindeki her makarayı ekle; böylece herkes renk seçebilir, sen de ne kaldığını takip edebilirsin.',
-  'The owner has not listed any filament yet.': 'Yazıcı sahibi henüz filament eklemedi.',
+  'No Maker has listed any filament yet.': 'Henüz hiçbir Üretici filament eklemedi.',
   '{left} of {size} left · {price}/kg': '{size} makarada {left} kaldı · {price}/kg',
   'Spool updated.': 'Makara güncellendi.',
   'Spool added.': 'Makara eklendi.',
@@ -191,7 +190,6 @@ export const TR: Record<string, string> = {
   'Available for new prints': 'Yeni baskılarda kullanılabilir',
 
   // ---------- Home ----------
-  'Note from the owner': 'Yazıcı sahibinden not',
   'Hi {name}': 'Merhaba {name}',
   'No printers have been added yet.': 'Henüz yazıcı eklenmedi.',
   'A printer is free right now.': 'Şu anda müsait bir yazıcı var.',
@@ -204,8 +202,7 @@ export const TR: Record<string, string> = {
   'Full schedule →': 'Tüm program →',
   'No printers yet': 'Henüz yazıcı yok',
   'Add a printer': 'Yazıcı ekle',
-  'Add your printers so people can see when they are free.': 'Yazıcılarını ekle; herkes ne zaman müsait olduklarını görsün.',
-  'The owner has not added any printers yet.': 'Yazıcı sahibi henüz yazıcı eklemedi.',
+  'No Maker has added a printer yet.': 'Henüz hiçbir Üretici yazıcı eklemedi.',
   'Your prints': 'Baskıların',
   'Done around {time}': 'Tahmini bitiş {time}',
   'Ready around {time}': 'Tahmini hazır olma {time}',
@@ -232,8 +229,8 @@ export const TR: Record<string, string> = {
   'Cancel “{title}”? It will be removed from the queue.': '“{title}” iptal edilsin mi? Sıradan çıkarılacak.',
   'Print cancelled.': 'Baskı iptal edildi.',
   "Everything you've sent, with live status.": 'Gönderdiğin her şey, canlı durumuyla.',
-  'You owe {amount} for finished prints': 'Biten baskılar için {amount} borcun var',
-  'Settle up with the owner when you pick them up.': 'Baskılarını alırken yazıcı sahibiyle hesaplaş.',
+  'You owe {maker} {amount} for finished prints': 'Biten baskılar için borcun: {maker}, {amount}',
+  'Settle up with {maker} when you pick them up.': 'Baskılarını alırken {maker} ile hesaplaş.',
   'No prints yet': 'Henüz baskı yok',
   'Start your first print': 'İlk baskını başlat',
   "Upload a model and you'll see the time, filament and price before you send it.":
@@ -265,7 +262,7 @@ export const TR: Record<string, string> = {
   // ---------- New print ----------
   'Print request sent.': 'Baskı isteği gönderildi.',
   'No printers available yet': 'Henüz kullanılabilir yazıcı yok',
-  'The owner needs to add a printer before you can send prints.': 'Baskı gönderebilmen için yazıcı sahibinin önce bir yazıcı eklemesi gerekiyor.',
+  'A Maker needs to add a printer before you can send prints.': 'Baskı gönderebilmen için önce bir Üreticinin yazıcı eklemesi gerekiyor.',
   'Designed it yourself? Export it as <b>.3mf</b> or <b>.stl</b> from your CAD app. Sliced files (<b>.gcode.3mf</b>, <b>.gcode</b>) give the most accurate time and price.':
     'Kendin mi tasarladın? CAD programından <b>.3mf</b> ya da <b>.stl</b> olarak dışa aktar. Dilimlenmiş dosyalar (<b>.gcode.3mf</b>, <b>.gcode</b>) en doğru süreyi ve fiyatı verir.',
   'Check the details, then send the request.': 'Ayrıntıları kontrol et, sonra isteği gönder.',
@@ -300,12 +297,12 @@ export const TR: Record<string, string> = {
   'Link (optional)': 'Bağlantı (isteğe bağlı)',
   'MakerWorld, Printables or wherever it came from.': 'MakerWorld, Printables ya da nereden geldiyse.',
   Printer: 'Yazıcı',
-  'Shows when each printer could start your print.': 'Her yazıcının baskını ne zaman başlatabileceğini gösterir.',
+  'Pick who prints it and on which printer. You see when each one could start.': 'Kimin, hangi yazıcıda basacağını seç. Her birinin ne zaman başlayabileceğini görürsün.',
   'up to {n} colours': 'en fazla {n} renk',
   'This model uses {n} filaments. Pick a spool for each.': 'Bu model {n} filament kullanıyor. Her biri için bir makara seç.',
   'Pick the colour you want. Greyed-out spools have run out.': 'İstediğin rengi seç. Soluk görünen makaralar bitmiş.',
   'Spools marked AMS are loaded right now.': 'AMS yazanlar şu anda yazıcıda takılı.',
-  'No filament is listed yet, so the owner needs to add some first.': 'Henüz filament eklenmedi; önce yazıcı sahibinin eklemesi gerekiyor.',
+  '{maker} hasn’t listed any filament yet. Pick another printer, or try again later.': '{maker} henüz filament eklemedi. Başka bir yazıcı seç ya da daha sonra tekrar dene.',
   'Colour {n}': '{n}. renk',
   'Your file uses': 'Dosyandaki',
   'needs about {grams}': 'yaklaşık {grams} gerekiyor',
@@ -325,7 +322,7 @@ export const TR: Record<string, string> = {
   'How many copies?': 'Kaç adet?',
   'Each copy adds time and filament.': 'Her adet süreye ve filamente eklenir.',
   copies: 'adet',
-  'Anything the owner should know? (optional)': 'Yazıcı sahibinin bilmesi gereken bir şey var mı? (isteğe bağlı)',
+  'Anything the Maker should know? (optional)': 'Üreticinin bilmesi gereken bir şey var mı? (isteğe bağlı)',
   "e.g. it's a gift, needed by Friday, print it upside down…": 'ör. hediye, cumaya lazım, ters basılsın…',
   'Uploading… {pct}': 'Yükleniyor… {pct}',
   'Analysing model…': 'Model inceleniyor…',
@@ -360,7 +357,7 @@ export const TR: Record<string, string> = {
   h: 'sa',
   min: 'dk',
   'Time and filament updated.': 'Süre ve filament güncellendi.',
-  'Checked by the owner in Bambu Studio': "Yazıcı sahibi Bambu Studio'da kontrol etti",
+  'Checked by the Maker in Bambu Studio': "Üretici Bambu Studio'da kontrol etti",
   'Only the time and filament of MakerWorld prints can be corrected.': 'Yalnızca MakerWorld baskılarının süresi ve filamenti düzeltilebilir.',
   'Enter how much filament the print uses.': 'Baskının ne kadar filament kullandığını gir.',
   '{time} per copy': 'adet başına {time}',
@@ -385,7 +382,6 @@ export const TR: Record<string, string> = {
   'What each printer is doing and when it is free next.': 'Her yazıcının ne yaptığı ve ne zaman boşalacağı.',
   'Add printer': 'Yazıcı ekle',
   'Add your first printer': 'İlk yazıcını ekle',
-  'Add each printer you want to share.': 'Paylaşmak istediğin her yazıcıyı ekle.',
   'Change busy time': 'Meşgul süresini değiştir',
   "I'm using it": 'Ben kullanıyorum',
   'Back in service': 'Tekrar hizmette',
@@ -465,8 +461,8 @@ export const TR: Record<string, string> = {
   'Moved to another printer.': 'Başka yazıcıya taşındı.',
   'Move to another printer': 'Başka yazıcıya taşı',
   'Move to…': 'Taşı…',
-  "Start, finish and track everyone's prints. Finishing a print deducts its filament from your stock.":
-    'Herkesin baskılarını başlat, bitir ve takip et. Bir baskı bittiğinde filamenti stoktan düşülür.',
+  'The prints people sent you. Finishing one deducts its filament from your stock.':
+    'Sana gönderilen baskılar. Bir baskı bitince filamenti stoktan düşülür.',
   Active: 'Aktif',
   'History & payments': 'Geçmiş ve ödemeler',
   'Automatic tracking is on': 'Otomatik takip açık',
@@ -535,12 +531,12 @@ export const TR: Record<string, string> = {
   'Settings saved.': 'Ayarlar kaydedildi.',
   'Test email sent to {email}.': 'Deneme e-postası {email} adresine gönderildi.',
   'Email failed: {error}': 'E-posta gönderilemedi: {error}',
-  'Pricing, messages for your family and friends, notifications and who has access.':
-    'Fiyatlandırma, ailen ve arkadaşların için mesajlar, bildirimler ve erişimi olanlar.',
+  'Your prices, your timing and what others see of you.':
+    'Fiyatların, sürelerin ve başkalarının sende gördükleri.',
   General: 'Genel',
-  'Name of your print desk': 'Baskı masanın adı',
+  'Name of the site': 'Sitenin adı',
   'App address': 'Uygulama adresi',
-  'Note on the home page': 'Ana sayfa notu',
+  'Note next to your printers': 'Yazıcılarının yanındaki not',
   'e.g. “Away until Sunday, prints start Monday.” Leave empty to hide.': 'ör. “Pazara kadar yokum, baskılar pazartesi başlar.” Gizlemek için boş bırak.',
   'How to pay': 'Ödeme şekli',
   'Shown before people confirm a print, on their prints page, and in the “ready” email.':
@@ -568,8 +564,8 @@ export const TR: Record<string, string> = {
   'Email notifications': 'E-posta bildirimleri',
   'Set up': 'Kurulu',
   Off: 'Kapalı',
-  'People get an email when their print starts, finishes, fails or is declined. You get one for each new request. For Gmail use <mono>smtp.gmail.com</mono>, port 465 with SSL, your Gmail address, and an <b>app password</b> (Google Account → Security → 2-Step Verification → App passwords).':
-    'Baskıları başladığında, bittiğinde, başarısız olduğunda ya da reddedildiğinde herkese e-posta gider. Her yeni istekte sana da bir e-posta gelir. Gmail için <mono>smtp.gmail.com</mono>, SSL ile 465 numaralı port, Gmail adresin ve bir <b>uygulama şifresi</b> kullan (Google Hesabı → Güvenlik → 2 Adımlı Doğrulama → Uygulama şifreleri).',
+  'People get an email when their print starts, finishes, fails or is declined. Makers get one for each new request. For Gmail use <mono>smtp.gmail.com</mono>, port 465 with SSL, your Gmail address, and an <b>app password</b> (Google Account → Security → 2-Step Verification → App passwords).':
+    'Baskıları başladığında, bittiğinde, başarısız olduğunda ya da reddedildiğinde herkese e-posta gider. Üreticilere her yeni istek için bir e-posta gider. Gmail için <mono>smtp.gmail.com</mono>, SSL ile 465 numaralı port, Gmail adresin ve bir <b>uygulama şifresi</b> kullan (Google Hesabı → Güvenlik → 2 Adımlı Doğrulama → Uygulama şifreleri).',
   'SMTP server': 'SMTP sunucusu',
   Port: 'Port',
   Username: 'Kullanıcı adı',
@@ -619,15 +615,15 @@ export const TR: Record<string, string> = {
   Joined: 'Katıldı',
   Prints: 'Baskılar',
   Owes: 'Borç',
-  Owner: 'Sahip',
+  'Site owner': 'Site sahibi',
   'emails off': 'e-postalar kapalı',
   'New password for {name} (at least 6 characters):': '{name} için yeni şifre (en az 6 karakter):',
   'Password changed.': 'Şifre değiştirildi.',
   'Reset password': 'Şifreyi sıfırla',
-  'No longer an owner.': 'Artık sahip değil.',
-  'Now an owner.': 'Artık sahip.',
-  'Remove owner': 'Sahipliği kaldır',
-  'Make owner': 'Sahip yap',
+  'No longer a site owner.': 'Artık site sahibi değil.',
+  'Now a site owner.': 'Artık site sahibi.',
+  'Remove as site owner': 'Site sahipliğini kaldır',
+  'Make site owner': 'Site sahibi yap',
   "Delete {name}'s account and their print history?": '{name} adlı kişinin hesabı ve baskı geçmişi silinsin mi?',
   'Account deleted.': 'Hesap silindi.',
 
@@ -650,7 +646,7 @@ export const TR: Record<string, string> = {
   'See your prints': 'Baskılarını gör',
   "Your print didn't work out: {title}": 'Baskın olmadı: {title}',
   'Your print failed': 'Baskın başarısız oldu',
-  "Sorry, “{title}” didn't finish. The owner can put it back in the queue.": 'Üzgünüz, “{title}” tamamlanamadı. Yazıcı sahibi onu yeniden sıraya alabilir.',
+  "Sorry, “{title}” didn't finish. {maker} can put it back in the queue.": 'Üzgünüz, “{title}” tamamlanamadı. {maker} onu yeniden sıraya alabilir.',
   '{printer} stopped: {title}': '{printer} durdu: {title}',
   "The printer stopped {name}'s print": 'Yazıcı, {name} adlı kişinin baskısını durdurdu',
   'One plate of “{title}” didn’t finish. The request stays open: print that plate again, or mark it as failed in the queue.':
@@ -659,7 +655,7 @@ export const TR: Record<string, string> = {
     '“{title}” otomatik olarak başarısız işaretlendi. Tekrar denemek istersen Geçmiş bölümünden yeniden sıraya al.',
   'Print request declined: {title}': 'Baskı isteği reddedildi: {title}',
   'Your print request was declined': 'Baskı isteğin reddedildi',
-  "The owner couldn't take on “{title}”.": 'Yazıcı sahibi “{title}” baskısını alamadı.',
+  "{maker} couldn't take on “{title}”.": '{maker} “{title}” baskısını alamadı.',
   'Reason: {reason}': 'Neden: {reason}',
   'Running low: {spool}': 'Azalıyor: {spool}',
   'A spool is running low': 'Bir makara azalıyor',
@@ -787,7 +783,7 @@ export const TR: Record<string, string> = {
   'Colour must look like #FF8800.': 'Renk #FF8800 gibi olmalı.',
   // accounts & settings
   'Please sign in.': 'Lütfen giriş yap.',
-  'Only the printer owner can do this.': 'Bunu yalnızca yazıcı sahibi yapabilir.',
+  'Only the site owner can do this.': 'Bunu yalnızca site sahibi yapabilir.',
   'Not found.': 'Bulunamadı.',
   'You do not have access to this.': 'Buna erişimin yok.',
   'That email address does not look right.': 'Bu e-posta adresi doğru görünmüyor.',
@@ -800,9 +796,8 @@ export const TR: Record<string, string> = {
   'Email or password is incorrect.': 'E-posta ya da şifre yanlış.',
   'Password must be at least 6 characters.': 'Şifre en az 6 karakter olmalı.',
   'User not found.': 'Kişi bulunamadı.',
-  'There must be at least one owner account.': 'En az bir sahip hesabı olmalı.',
+  'There must be at least one site owner.': 'En az bir site sahibi olmalı.',
   "You can't delete your own account.": 'Kendi hesabını silemezsin.',
-  'This person still has prints in the queue. Cancel or finish them first.': 'Bu kişinin sırada hâlâ baskısı var. Önce onları iptal et ya da bitir.',
   'Email is not set up yet.': 'E-posta henüz ayarlanmadı.',
   'The app address should look like http://192.168.1.20:3000': 'Uygulama adresi http://192.168.1.20:3000 gibi olmalı',
   // form checks ({field} is one of the field names below)
@@ -817,7 +812,8 @@ export const TR: Record<string, string> = {
   '{field} must be a date.': '{field} tarih olmalı.',
   '{field} must be at least 6 characters.': '{field} en az 6 karakter olmalı.',
   // field names
-  Announcement: 'Duyuru',
+  Contact: 'İletişim',
+  Kind: 'Hesap türü',
   'Payment info': 'Ödeme bilgisi',
   'SMTP port': 'SMTP portu',
   'SMTP username': 'SMTP kullanıcı adı',
@@ -936,8 +932,8 @@ export const TR: Record<string, string> = {
   '{picked} of {n}': '{picked} ({n} plakadan)',
   'All {n} plates': '{n} plakanın hepsi',
   'Plates {picked} of {n}': 'Plaka {picked} ({n} plakadan)',
-  'Time and filament are <b>MakerWorld’s numbers</b> for each profile. The owner prints it from MakerWorld.':
-    "Süre ve filament, her profil için <b>MakerWorld'ün verdiği değerler</b>. Yazıcının sahibi modeli MakerWorld'den basar.",
+  'Time and filament are <b>MakerWorld’s numbers</b> for each profile. The Maker prints it from MakerWorld.':
+    'Süre ve filament, her profil için <b>MakerWorld’ün değerleridir</b>. Üretici onu MakerWorld’den basar.',
   'This model has to be bought on MakerWorld before it can be printed.': "Bu modelin basılabilmesi için önce MakerWorld'de satın alınması gerekiyor.",
   Change: 'Değiştir',
   'Use this': 'Bunu kullan',
@@ -959,12 +955,12 @@ export const TR: Record<string, string> = {
     'Bu dosyadaki rakamlar {made} için. {printer} üzerinde süre, filament ve fiyat epey farklı olabilir.',
   "Bambu Studio couldn't slice the file for {printer} ({error}).": 'Bambu Studio dosyayı {printer} için dilimleyemedi ({error}).',
   "MakerWorld's numbers for the {printer}": "MakerWorld'ün {printer} için değerleri",
-  "Time and filament are MakerWorld's numbers for this profile on the {printer}. The printer's owner may correct them before printing.":
-    "Süre ve filament, bu profil için MakerWorld'ün {printer} değerleri. Yazıcının sahibi baskıdan önce bunları düzeltebilir.",
+  "Time and filament are MakerWorld's numbers for this profile on the {printer}. The Maker may correct them before printing.":
+    "Süre ve filament, bu profil için MakerWorld'ün {printer} değerleri. Üretici baskıdan önce bunları düzeltebilir.",
   'on the {printer}': '({printer} için)',
   "Time and filament are MakerWorld's numbers for this profile.": "Süre ve filament, bu profil için MakerWorld'ün değerleri.",
-  'This profile was made for the {printer}, which has a bigger build area than {name}. The owner will check that it fits.':
-    'Bu profil, baskı alanı {name} yazıcısından büyük olan {printer} için hazırlanmış. Yazıcının sahibi sığıp sığmadığına bakacak.',
+  'This profile was made for the {printer}, which has a bigger build area than {name}. The Maker will check that it fits.':
+    'Bu profil, baskı alanı {name} yazıcısından büyük olan {printer} için hazırlanmış. Üretici sığıp sığmadığına bakacak.',
   "That MakerWorld model wasn't found. Check the link, or upload the file instead.": 'Bu MakerWorld modeli bulunamadı. Bağlantıyı kontrol et ya da dosyayı yükle.',
   'This MakerWorld model has no print profiles Tridi can read. Download the file from MakerWorld and upload it instead.':
     "Bu MakerWorld modelinde Tridi'nin okuyabileceği bir baskı profili yok. Dosyayı MakerWorld'den indirip yükle.",
@@ -1101,7 +1097,7 @@ export const TR: Record<string, string> = {
   'That print has already been counted.': 'Bu baskı zaten sayıldı.',
   'That is too many spools for one print.': 'Bir baskı için çok fazla makara.',
   // open sign-up
-  'Make an account to send prints and follow them.': 'Baskı göndermek ve takip etmek için bir hesap oluştur.',
+  'For sending prints, or for printing them.': 'Baskı göndermek ya da basmak için.',
   'The address others use to open this app. Used for links in emails and the sign-up link.':
     'Başkalarının bu uygulamayı açmak için kullandığı adres. E-postalardaki bağlantılarda ve kayıt bağlantısında kullanılır.',
   'Sign-up link': 'Kayıt bağlantısı',
@@ -1118,8 +1114,8 @@ export const TR: Record<string, string> = {
   'Choose a model': 'Bir model seç',
   'Paste a link from MakerWorld, or upload your own file (STL, 3MF or OBJ).': "MakerWorld'den bir bağlantı yapıştır ya da kendi dosyanı yükle (STL, 3MF veya OBJ).",
   'Follow it to the end': 'Sonuna kadar takip et',
-  'No printer to buy, no software to learn. Paste a link or upload a file, pick a colour, and {shop} prints it for you.':
-    'Yazıcı almana, program öğrenmene gerek yok. Bağlantı yapıştır ya da dosya yükle, rengini seç; {shop} senin için bassın.',
+  'No printer to buy, no software to learn. Paste a link or upload a file, pick a colour, and a Maker with a 3D printer makes it for you.':
+    'Yazıcı almana, program öğrenmene gerek yok. Bağlantı yapıştır ya da dosya yükle, rengini seç; 3D yazıcısı olan bir Üretici senin için bassın.',
   'Estimated price': 'Tahmini fiyat',
   'Pick your colours': 'Renklerini seç',
   'Choose from the filament on the shelf. You see an estimated price before you send anything.':
@@ -1142,8 +1138,8 @@ export const TR: Record<string, string> = {
   'Someone looks at each request before it prints, and you can cancel it while it waits.':
     'Her talebe basılmadan önce biri bakar; sırada beklerken iptal edebilirsin.',
   'Your prints stay private': 'Baskıların gizli kalır',
-  "Other people can't see your name or what you're printing. Only {shop} can.":
-    'Başkaları adını ya da ne bastırdığını göremez. Yalnızca {shop} görebilir.',
+  "Other people can't see your name or what you're printing. Only the Maker who prints it can.":
+    'Başkaları adını ya da ne bastırdığını göremez. Yalnızca baskıyı yapan Üretici görebilir.',
   'Got a model in mind?': 'Aklında bir model mi var?',
   'Signing up is free and takes a minute.': 'Kaydolmak ücretsiz ve bir dakika sürer.',
   'Drag to rotate': 'Sürükleyerek döndür',
@@ -1160,7 +1156,7 @@ export const TR: Record<string, string> = {
   // ---------- New details for a request ----------
   'Waiting for an answer': 'Yanıt bekleniyor',
   'Needs your answer': 'Yanıtın bekleniyor',
-  'The owner sent new details for this print': 'Yazıcı sahibi bu baskı için yeni bilgiler gönderdi',
+  '{maker} sent new details for this print': '{maker} bu baskı için yeni bilgiler gönderdi',
   "Waiting for {name}'s answer": 'Yanıt bekleniyor: {name}',
   'It won’t be printed until you say whether to continue.': 'Devam edip etmeyeceğini söyleyene kadar yazdırılmayacak.',
   'Email sent {ago}. The print can’t start until they answer.': 'E-posta {ago} gönderildi. Yanıt gelene kadar baskı başlatılamaz.',
@@ -1190,13 +1186,13 @@ export const TR: Record<string, string> = {
   'Take back': 'Geri al',
   'New details for your print: {title}': 'Baskın için yeni bilgiler: {title}',
   'Hi {name}, your print has new details': 'Merhaba {name}, baskın için yeni bilgiler var',
-  'The owner prepared “{title}” for printing and the details differ from what you agreed to.':
-    'Yazıcı sahibi “{title}” baskısını hazırladı ve bilgiler onayladıklarından farklı çıktı.',
+  '{maker} prepared “{title}” for printing and the details differ from what you agreed to.':
+    '{maker} “{title}” baskısını hazırladı ve bilgiler onayladıklarından farklı çıktı.',
   'Continue or cancel': 'Devam et ya da iptal et',
   'Your print goes on as agreed: {title}': 'Baskın anlaşıldığı gibi devam ediyor: {title}',
   'Your print goes on as agreed': 'Baskın anlaşıldığı gibi devam ediyor',
-  'The owner took back the new details for “{title}”. You don’t need to do anything.':
-    'Yazıcı sahibi “{title}” için gönderdiği yeni bilgileri geri aldı. Bir şey yapmana gerek yok.',
+  '{maker} took back the new details for “{title}”. You don’t need to do anything.':
+    '{maker} “{title}” için gönderdiği yeni bilgileri geri aldı. Bir şey yapmana gerek yok.',
   '{name} accepted the new details: {title}': '{name} yeni bilgileri kabul etti: {title}',
   '{name} cancelled after the new details: {title}': '{name} yeni bilgilerden sonra iptal etti: {title}',
   '{name} accepted the new details': '{name} yeni bilgileri kabul etti',
@@ -1213,4 +1209,75 @@ export const TR: Record<string, string> = {
   'This print is waiting for an answer about its new details.': 'Bu baskı, yeni bilgileri için yanıt bekliyor.',
   'Only the person who sent this print can answer.': 'Yalnızca bu baskıyı gönderen kişi yanıt verebilir.',
   'Say whether to continue or cancel.': 'Devam mı iptal mi, belirt.',
+
+  // ---------- Makers and Users ----------
+  Maker: 'Üretici',
+  'The Maker': 'Üretici',
+  'another Maker': 'başka bir Üretici',
+  'What brings you here?': 'Seni buraya ne getirdi?',
+  'I want something printed': 'Bir şey bastırmak istiyorum',
+  'You’ll be a User: pick a Maker, send a model and follow it until it’s ready.': 'Kullanıcı olursun: bir Üretici seç, modelini gönder ve hazır olana kadar takip et.',
+  'I have a 3D printer': '3D yazıcım var',
+  'You’ll be a Maker: add your printer and filament, set your prices and print what people send you.':
+    'Üretici olursun: yazıcını ve filamentlerini ekle, fiyatlarını belirle ve sana gönderilenleri bas.',
+  'One question first': 'Önce bir soru',
+  'You’re signed in as {email}. You can change your answer later on your account page.': '{email} olarak giriş yaptın. Cevabını sonra hesap sayfandan değiştirebilirsin.',
+  'You’re a Maker': 'Üreticisin',
+  'You’re a User': 'Kullanıcısın',
+  'You have your own printers and take requests. You can send prints to other Makers too.': 'Kendi yazıcıların var ve istek alıyorsun. Başka Üreticilere baskı da gönderebilirsin.',
+  'You send prints to Makers. Got a 3D printer? Then you can take requests too.': 'Üreticilere baskı gönderiyorsun. 3D yazıcın varsa sen de istek alabilirsin.',
+  'Become a Maker': 'Üretici ol',
+  'Stop being a Maker': 'Üreticiliği bırak',
+  'Stop being a Maker? People can’t send you prints any more. Your printers and filament are kept in case you come back.':
+    'Üreticiliği bırakmak istiyor musun? Artık kimse sana baskı gönderemez. Geri dönersen diye yazıcıların ve filamentlerin saklanır.',
+  'You’re a User now.': 'Artık Kullanıcısın.',
+  'You’re a Maker now. Add your printer next.': 'Artık Üreticisin. Sırada yazıcını eklemek var.',
+  'Only Makers can do this.': 'Bunu yalnızca Üreticiler yapabilir.',
+  'There are still requests in your queue. Finish or decline them first.': 'Sıranda hâlâ istek var. Önce onları bitir ya da reddet.',
+  "The Maker's account was closed.": 'Üreticinin hesabı kapatıldı.',
+  'Their open requests ({n}) end too.': 'Açık istekleri de ({n}) sona erer.',
+  // a Maker's home page
+  'Nobody is waiting for a print.': 'Baskı bekleyen kimse yok.',
+  '1 request is waiting for you.': '1 istek seni bekliyor.',
+  '{n} requests are waiting for you.': '{n} istek seni bekliyor.',
+  'Your printers': 'Yazıcıların',
+  'Prints you sent': 'Gönderdiğin baskılar',
+  'Get ready for your first request': 'İlk isteğine hazırlan',
+  Done: 'Tamam',
+  'Add your printer': 'Yazıcını ekle',
+  'People can send you prints as soon as it’s there.': 'Ekler eklemez sana baskı gönderilebilir.',
+  'Add your filament': 'Filamentlerini ekle',
+  'They pick from the colours you have, and the price follows from what a spool cost you.': 'Elindeki renklerden seçerler; fiyat da makaranın sana maliyetinden hesaplanır.',
+  'Add filament': 'Filament ekle',
+  'Say how to reach you and how to pay': 'Sana nasıl ulaşılacağını ve nasıl ödeneceğini yaz',
+  'Your prices are in the same place. They start at what the filament and electricity cost you.': 'Fiyatların da aynı yerde. Başlangıçta yalnızca filament ve elektrik maliyetin alınır.',
+  'Open settings': 'Ayarları aç',
+  // printers
+  'What each of your printers is doing and when it is free next.': 'Yazıcılarının her birinin ne yaptığı ve ne zaman boşalacağı.',
+  'Add each printer you want to take requests for.': 'İstek almak istediğin her yazıcıyı ekle.',
+  'You’re using it ({rel})': 'Sen kullanıyorsun ({rel})',
+  'Start it in the queue.': 'Sıradan başlat.',
+  'Live status isn’t available for this printer. Start and finish its prints by hand in your queue.': 'Bu yazıcıda canlı durum kullanılamıyor. Baskılarını sıra sayfandan elle başlatıp bitir.',
+  'At {maker}': 'Kimde: {maker}',
+  '{name} (you)': '{name} (sen)',
+  // on a request
+  'Reach {name}:': 'İletişim ({name}):',
+  'How to reach {name}: {info}': 'İletişim ({name}): {info}',
+  // settings
+  'Your printing': 'Senin baskıların',
+  'The site': 'Site',
+  'The site itself, and who has an account. Other Makers can’t see this.': 'Sitenin kendisi ve kimlerin hesabı olduğu. Diğer Üreticiler bunu göremez.',
+  'What others see': 'Başkalarının gördükleri',
+  'Everyone signed in sees your name and note next to your printers.': 'Giriş yapan herkes yazıcılarının yanında adını ve notunu görür.',
+  'Leave empty to use your first name.': 'Boş bırakırsan ilk adın kullanılır.',
+  'For people who send you prints': 'Sana baskı gönderenler için',
+  'Only the people who sent you a request see how to reach you.': 'Sana nasıl ulaşılacağını yalnızca istek gönderenler görür.',
+  'How to reach you': 'Sana nasıl ulaşılır',
+  'A phone number, Instagram or email, and where to pick up if you like. Shown with each request until it’s done and paid.':
+    'Telefon, Instagram ya da e-posta; istersen teslim yerini de yaz. Bitip ödenene kadar her istekte gösterilir.',
+  'e.g. Instagram @ayse.prints': 'ör. Instagram @ayse.prints',
+  // landing page
+  'Got a 3D printer?': '3D yazıcın mı var?',
+  'Sign up as a Maker. Add your printer and the filament you have, set your own prices, and choose which requests you print.':
+    'Üretici olarak kaydol. Yazıcını ve elindeki filamentleri ekle, fiyatlarını kendin belirle ve hangi istekleri basacağını seç.',
 };

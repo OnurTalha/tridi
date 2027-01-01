@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { AuthProvider, useAuth } from './lib/auth.tsx';
 import { ToastProvider } from './lib/toast.tsx';
 import { LangBoundary, LanguageProvider } from './lib/i18n.tsx';
+import { KindPage } from './components/KindChoice.tsx';
 import { Layout } from './components/Layout.tsx';
 import { AuthPage } from './pages/AuthPage.tsx';
 import { LandingPage } from './pages/LandingPage.tsx';
@@ -22,13 +23,11 @@ import './styles.css';
 function AppRoutes() {
   const { me } = useAuth();
   const location = useLocation();
-  const signedIn = !!me.user;
-  const isAdmin = me.user?.role === 'admin';
 
-  if (!signedIn) {
+  if (!me.user) {
     return (
       <Routes>
-        {/* Before the owner account exists, there's only setup to show. */}
+        {/* Before the site owner's account exists, there's only setup to show. */}
         <Route index element={me.needsSetup ? <Navigate to="/login" replace /> : <LandingPage />} />
         <Route path="/register" element={<AuthPage mode="register" />} />
         <Route path="/login" element={<AuthPage mode="login" />} />
@@ -36,6 +35,9 @@ function AppRoutes() {
       </Routes>
     );
   }
+
+  const { kind, role } = me.user;
+  if (!kind) return <KindPage />;
 
   const from = (location.state as { from?: string } | null)?.from;
   return (
@@ -49,8 +51,8 @@ function AppRoutes() {
         <Route path="printers" element={<PrintersPage />} />
         <Route path="filament" element={<FilamentsPage />} />
         <Route path="account" element={<AccountPage />} />
-        {isAdmin && <Route path="queue" element={<QueuePage />} />}
-        {isAdmin && <Route path="settings" element={<SettingsPage />} />}
+        {kind === 'maker' && <Route path="queue" element={<QueuePage />} />}
+        {(kind === 'maker' || role === 'admin') && <Route path="settings" element={<SettingsPage />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

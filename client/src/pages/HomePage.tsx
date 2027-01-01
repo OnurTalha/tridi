@@ -7,44 +7,40 @@ import { OwnPrintsBanner, useOwnPrints } from '../components/OwnPrints.tsx';
 import { SpoolRow } from '../components/SpoolCard.tsx';
 import { Badge, Empty, Loading } from '../components/ui.tsx';
 import { draftLink, draftTitle, editedAgo, useDrafts } from '../components/DraftList.tsx';
-import { IconAlert, IconInfo, IconPlus } from '../components/icons.tsx';
+import { MakerPrinters, byMaker } from '../components/MakerPrinters.tsx';
+import { MakerStart } from '../components/MakerStart.tsx';
+import { IconAlert, IconPlus } from '../components/icons.tsx';
 import { JOB_STATUS, clock, firstName, money } from '../lib/format.ts';
 import { t } from '../lib/i18n.tsx';
 import { LOW_STOCK_G } from '../../../shared/presets.ts';
 import type { Filament, Job, PrinterWithAvailability } from '../../../shared/types.ts';
 
 export function HomePage() {
-  const { user, settings, isAdmin } = useSession();
-  const printers = useApi<PrinterWithAvailability[]>('/printers', { poll: 30_000 });
-  const filaments = useApi<Filament[]>('/filaments', { poll: 60_000 });
+  const { user, isMaker } = useSession();
+  const mine = isMaker ? '?mine=1' : '';
+  const printers = useApi<PrinterWithAvailability[]>(`/printers${mine}`, { poll: 30_000 });
+  const filaments = useApi<Filament[]>(`/filaments${mine}`, { poll: 60_000 });
   const myJobs = useApi<Job[]>('/jobs?status=active', { poll: 30_000 });
   const drafts = useDrafts();
-  const allActive = useApi<Job[]>(isAdmin ? '/jobs?scope=all&status=active' : null, { poll: 30_000 });
-  const owed = useApi<Job[]>(isAdmin ? '/jobs?scope=all&status=history&limit=500' : null);
-  const ams = useAmsCandidates(isAdmin);
-  const runs = useOwnPrints(isAdmin);
+  const allActive = useApi<Job[]>(isMaker ? '/jobs?scope=received&status=active' : null, { poll: 30_000 });
+  const owed = useApi<Job[]>(isMaker ? '/jobs?scope=received&status=history&limit=500' : null);
+  const ams = useAmsCandidates(isMaker);
+  const runs = useOwnPrints(isMaker);
   useTick();
 
   const anyFree = printers.data?.some((p) => p.availability.freeNow);
   const waiting = allActive.data?.filter((j) => j.status === 'queued').length ?? 0;
   const running = allActive.data?.filter((j) => j.status === 'printing').length ?? 0;
   const unpaid = owed.data?.filter((j) => j.status === 'completed' && !j.paid).reduce((s, j) => s + j.price, 0) ?? 0;
+  /** A new Maker: the first steps say it all until there's a printer. */
+  const starting = isMaker && printers.data?.length === 0;
+  const makers = new Map(byMaker(printers.data ?? []).map((g) => [g.maker.id, g.maker.name]));
   const spools = (filaments.data ?? []).slice().sort((a, b) => b.available - a.available);
 
   return (
     <>
-      {settings.announcement && (
-        <div className="banner">
-          <IconInfo />
-          <div>
-            <strong>{t('Note from the owner')}</strong>
-            <span style={{ whiteSpace: 'pre-wrap' }}>{settings.announcement}</span>
-          </div>
-        </div>
-      )}
-
-      {isAdmin && <AmsBanner candidates={ams.data} to="/filament?ams=1" />}
-      {isAdmin && <OwnPrintsBanner runs={runs.data} />}
+      {isMaker && <AmsBanner candidates={ams.data} to="/filament?ams=1" />}
+      {isMaker && <OwnPrintsBanner runs={runs.data} />}
 
       {myJobs.data
         ?.filter((j) => j.change)
@@ -65,8 +61,14 @@ export function HomePage() {
         <div>
           <h1>{t('Hi {name}', { name: firstName(user.name) })}</h1>
           <p>
-            {printers.data === undefined
+            {printers.data === undefined || (isMaker && allActive.data === undefined)
               ? ' '
+              : isMaker
+                ? waiting === 0
+                  ? t('Nobody is waiting for a print.')
+                  : waiting === 1
+                    ? t('1 request is waiting for you.')
+                    : t('{n} requests are waiting for you.', { n: waiting })
               : printers.data.length === 0
                 ? t('No printers have been added yet.')
                 : anyFree
@@ -74,12 +76,25 @@ export function HomePage() {
                   : t('All printers are busy, but you can still join the queue.')}
           </p>
         </div>
-        <Link to="/new" className="btn btn-primary btn-lg">
-          <IconPlus /> {t('Start a new print')}
-        </Link>
+        {isMaker ? (
+          <div className="row">
+            <Link to="/new" className="btn btn-lg">
+              <IconPlus /> {t('New print')}
+            </Link>
+            <Link to="/queue" className="btn btn-primary btn-lg">
+              {t('Open the queue')}
+            </Link>
+          </div>
+        ) : (
+          <Link to="/new" className="btn btn-primary btn-lg">
+            <IconPlus /> {t('Start a new print')}
+          </Link>
+        )}
       </div>
 
-      {isAdmin && (
+      {isMaker && printers.data && filaments.data && <MakerStart printers={printers.data.length} spools={filaments.data.length} />}
+
+      {isMaker && !starting && (
         <div className="kpis">
           <Link to="/queue" className="card card-tight kpi">
             <div className="label">{t('Waiting to start')}</div>
@@ -100,41 +115,34 @@ export function HomePage() {
         </div>
       )}
 
-      <section className="section">
-        <div className="section-head">
-          <h2>{t('Printers')}</h2>
-          <Link to="/printers">{t('Full schedule →')}</Link>
-        </div>
-        {printers.loading ? (
-          <Loading />
-        ) : !printers.data?.length ? (
-          <div className="card">
-            <Empty
-              title={t('No printers yet')}
-              action={
-                isAdmin ? (
-                  <Link className="btn" to="/printers">
-                    {t('Add a printer')}
-                  </Link>
-                ) : undefined
-              }
-            >
-              {isAdmin ? t('Add your printers so people can see when they are free.') : t('The owner has not added any printers yet.')}
-            </Empty>
+      {!starting && (
+        <section className="section">
+          <div className="section-head">
+            <h2>{isMaker ? t('Your printers') : t('Printers')}</h2>
+            <Link to="/printers">{t('Full schedule →')}</Link>
           </div>
-        ) : (
-          <div className="grid grid-cards">
-            {printers.data.map((p) => (
-              <PrinterCard key={p.id} printer={p} isOwner={isAdmin} />
-            ))}
-          </div>
-        )}
-      </section>
+          {printers.loading ? (
+            <Loading />
+          ) : !printers.data?.length ? (
+            <div className="card">
+              <Empty title={t('No printers yet')}>{t('No Maker has added a printer yet.')}</Empty>
+            </div>
+          ) : !isMaker ? (
+            <MakerPrinters printers={printers.data} heading="h3" />
+          ) : (
+            <div className="grid grid-cards">
+              {printers.data.map((p) => (
+                <PrinterCard key={p.id} printer={p} mine />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       <div className="grid grid-2 section" style={{ alignItems: 'start' }}>
         <section className="card">
           <div className="section-head">
-            <h2>{t('Your prints')}</h2>
+            <h2>{isMaker ? t('Prints you sent') : t('Your prints')}</h2>
             <Link to="/prints">{t('All →')}</Link>
           </div>
           {myJobs.data?.length || drafts.data?.length ? (
@@ -177,7 +185,7 @@ export function HomePage() {
           {spools.length ? (
             <div className="list-rows">
               {spools.slice(0, 8).map((f) => (
-                <SpoolRow key={f.id} filament={f} />
+                <SpoolRow key={f.id} filament={f} maker={makers.size > 1 ? makers.get(f.makerId) : undefined} />
               ))}
               {spools.length > 8 && (
                 <Link to="/filament" className="small">
@@ -186,7 +194,7 @@ export function HomePage() {
               )}
             </div>
           ) : (
-            <p className="muted">{isAdmin ? t('Add your spools on the Filament page.') : t('No filament listed yet.')}</p>
+            <p className="muted">{isMaker ? t('Add your spools on the Filament page.') : t('No filament listed yet.')}</p>
           )}
         </section>
       </div>

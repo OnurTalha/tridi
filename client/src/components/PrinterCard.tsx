@@ -46,12 +46,13 @@ export function PrinterCard({
   printer: p,
   showQueue,
   actions,
-  isOwner,
+  mine,
 }: {
   printer: PrinterWithAvailability;
   showQueue?: boolean;
   actions?: ReactNode;
-  isOwner?: boolean;
+  /** The viewer is its Maker. */
+  mine?: boolean;
 }) {
   const a = p.availability;
   const live = a.live;
@@ -91,7 +92,7 @@ export function PrinterCard({
         <Badge tone={st.tone}>{st.label}</Badge>
       </div>
 
-      {isOwner && live && !live.connected && live.error && <Notice small>{tm(live.error)}</Notice>}
+      {mine && live && !live.connected && live.error && <Notice small>{tm(live.error)}</Notice>}
 
       <div className="printer-state">
         {!a.available ? (
@@ -123,7 +124,7 @@ export function PrinterCard({
         ) : a.busyUntil ? (
           <>
             <div className="big">{t('Busy until {time}', { time: clock(a.busyUntil) })}</div>
-            <div className="small muted">{t('The owner is using it ({rel})', { rel: relative(a.busyUntil) })}</div>
+            <div className="small muted">{mine ? t('You’re using it ({rel})', { rel: relative(a.busyUntil) }) : t('{maker} is using it ({rel})', { maker: p.maker.name, rel: relative(a.busyUntil) })}</div>
           </>
         ) : a.freeNow ? (
           <>
@@ -133,7 +134,7 @@ export function PrinterCard({
         ) : (
           <>
             <div className="big">{t('Next print is ready to go')}</div>
-            <div className="small muted">{t('Waiting for the owner to start it.')}</div>
+            <div className="small muted">{mine ? t('Start it in the queue.') : t('Waiting for {maker} to start it.', { maker: p.maker.name })}</div>
           </>
         )}
       </div>

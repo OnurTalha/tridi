@@ -1,20 +1,20 @@
-import { Router, type Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { db, nowIso, tx } from '../db.ts';
-import { me, requireAdmin, requireUser } from '../auth.ts';
+import { me, requireMaker, requireUser } from '../auth.ts';
 import { HttpError, badRequest, bodyOf, bool, conflict, forbidden, idParam, notFound, num, optStr, str, type Body } from '../http.ts';
-import { getFilament, getJob, getPrinter, listJobs } from '../repo.ts';
+import { getFilament, getJob, listJobs, printerInService } from '../repo.ts';
 import { computeSchedule } from '../schedule.ts';
 import { computeQuote } from '../estimate.ts';
-import { getSettings } from '../settings.ts';
+import { getMakerSettings } from '../settings.ts';
 import { sliceFor, slicedFilePath } from '../slicer/index.ts';
 import { cancelJob, completeJob, failJob, rejectJob, requeueJob } from '../jobs-service.ts';
 import { answerUnknown, startByHand, unknownPrints } from '../runs.ts';
 import { answerChange, costFor, readNumbers, sendChange, withdrawChange } from '../changes.ts';
 import { notifyRequested } from '../notify.ts';
 import { jobTag } from '../tracker.ts';
-import { accessibleUpload, originalPath, saveThumbnail, toUploadInfo } from './uploads.ts';
+import { accessibleUpload, originalPath, ownUpload, saveThumbnail, toUploadInfo } from './uploads.ts';
 import { DEFAULT_PRINT_SETTINGS } from '../../shared/presets.ts';
 import type { Filament, Job, JobStatus, PrintSettings, Quote } from '../../shared/types.ts';
 
@@ -33,10 +33,10 @@ function readSettings(v: unknown): PrintSettings {
 
 /** Validates a quote request and computes the quote; shared by /quote and job creation. */
 function quoteFor(b: Body, res: Response) {
-  const upload = accessibleUpload(String(b.uploadId ?? ''), res);
+  const upload = ownUpload(String(b.uploadId ?? ''), res);
   const info = toUploadInfo(upload);
-  const printer = getPrinter(num(b.printerId, 'Printer', { int: true }));
-  if (!printer || !printer.active) throw badRequest('Please choose a printer.');
+  const printer = printerInService(num(b.printerId, 'Printer', { int: true }));
+  if (!printer) throw badRequest('Please choose a printer.');
   const quantity = num(b.quantity ?? 1, 'Quantity', { min: 1, max: 50, int: true });
   const settings = readSettings(b.settings);
 
@@ -45,7 +45,9 @@ function quoteFor(b: Body, res: Response) {
   for (const slot of info.analysis.slots) {
     const pick = chosen.find((c) => Number(c.slot) === slot.slot);
     const id = pick?.filamentId == null ? null : Number(pick.filamentId);
-    slotFilaments.set(slot.slot, id ? getFilament(id) : null);
+    const spool = id ? getFilament(id) : null;
+    // A printer only prints with its own Maker's spools.
+    slotFilaments.set(slot.slot, spool?.makerId === printer.makerId ? spool : null);
   }
 
   const slice = sliceFor({
@@ -65,7 +67,7 @@ function quoteFor(b: Body, res: Response) {
     settings,
     quantity,
     slotFilaments,
-    app: getSettings(),
+    app: getMakerSettings(printer.makerId),
     slicerResult: slice.result,
     slicing: { status: slice.status, message: slice.message },
     layers: info.analysis.format === 'gcode' || info.analysis.format === 'gcode.3mf' ? 'file' : slice.status === 'done' ? slice.key : null,
@@ -85,31 +87,45 @@ const HISTORY: JobStatus[] = ['completed', 'failed', 'cancelled', 'rejected'];
 
 jobsRouter.get('/', requireUser, (req, res) => {
   const user = me(res);
-  const all = req.query.scope === 'all';
-  if (all && user.role !== 'admin') throw forbidden();
+  const received = req.query.scope === 'received';
   const statuses = req.query.status === 'active' ? ACTIVE : req.query.status === 'history' ? HISTORY : undefined;
-  res.json(listJobs({ userId: all ? undefined : user.id, statuses, limit: Number(req.query.limit) || 300 }));
+  res.json(listJobs({ ...(received ? { makerId: user.id } : { userId: user.id }), statuses, limit: Number(req.query.limit) || 300 }));
 });
 
+/** A request the signed-in person sent or, as its Maker, received. Nobody else gets to see it, the site owner included. */
 function accessibleJob(id: number, res: Response): Job {
   const job = getJob(id);
   if (!job) throw notFound('Print not found.');
   const user = me(res);
-  if (job.userId !== user.id && user.role !== 'admin') throw forbidden();
+  if (job.userId !== user.id && job.maker?.id !== user.id) throw forbidden();
+  return job;
+}
+
+/** One they sent. */
+function sentJob(req: Request, res: Response): Job {
+  const job = accessibleJob(idParam(req), res);
+  if (job.userId !== me(res).id) throw forbidden('Only the person who sent this print can answer.');
+  return job;
+}
+
+/** One they received as a Maker, to print it. */
+function receivedJob(req: Request, res: Response): Job {
+  const job = accessibleJob(idParam(req), res);
+  if (job.maker?.id !== me(res).id) throw forbidden();
   return job;
 }
 
 // ---------- prints Tridi can't match to a request by name ----------
 
-jobsRouter.get('/unknown', requireAdmin, (_req, res) => {
-  res.json(unknownPrints());
+jobsRouter.get('/unknown', requireMaker, (_req, res) => {
+  res.json(unknownPrints(me(res).id));
 });
 
-/** The owner's answer: { jobId } of the request it is, or { jobId: null } for a print of their own. */
-jobsRouter.post('/unknown/:id', requireAdmin, (req, res) => {
+/** The Maker's answer: { jobId } of the request it is, or { jobId: null } for a print of their own. */
+jobsRouter.post('/unknown/:id', requireMaker, (req, res) => {
   const b = bodyOf(req);
   const jobId = b.jobId === null ? null : num(b.jobId, 'Request', { int: true, min: 1 });
-  res.json({ job: answerUnknown(idParam(req), jobId) });
+  res.json({ job: answerUnknown(me(res).id, idParam(req), jobId) });
 });
 
 jobsRouter.get('/:id', requireUser, (req, res) => {
@@ -154,12 +170,13 @@ jobsRouter.post('/', requireUser, (req, res) => {
     }
     const r = db
       .prepare(
-        `INSERT INTO jobs (user_id, upload_id, printer_id, title, notes, source_url, settings, quantity,
+        `INSERT INTO jobs (user_id, maker_id, upload_id, printer_id, title, notes, source_url, settings, quantity,
                            est_time_s, est_grams, estimate_source, cost, price, slice_key, plates)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         user.id,
+        q.printer.makerId,
         q.upload.id,
         q.printer.id,
         title,
@@ -196,64 +213,63 @@ jobsRouter.post('/', requireUser, (req, res) => {
 // ---------- lifecycle ----------
 
 jobsRouter.post('/:id/cancel', requireUser, (req, res) => {
-  const job = accessibleJob(idParam(req), res);
+  const job = sentJob(req, res);
   res.json(cancelJob(job, optStr(bodyOf(req).note, 'Note', 500)));
 });
 
-jobsRouter.post('/:id/start', requireAdmin, (req, res) => {
-  const job = accessibleJob(idParam(req), res);
+jobsRouter.post('/:id/start', requireMaker, (req, res) => {
+  const job = receivedJob(req, res);
   const b = bodyOf(req);
   const printerId = b.printerId !== undefined ? num(b.printerId, 'Printer', { int: true }) : job.printerId;
   res.json(startByHand(job, printerId));
 });
 
-jobsRouter.post('/:id/complete', requireAdmin, (req, res) => {
-  const job = accessibleJob(idParam(req), res);
+jobsRouter.post('/:id/complete', requireMaker, (req, res) => {
+  const job = receivedJob(req, res);
   const b = bodyOf(req);
   res.json(completeJob(job, b.used, optStr(b.note, 'Note', 500)));
 });
 
-jobsRouter.post('/:id/fail', requireAdmin, (req, res) => {
-  const job = accessibleJob(idParam(req), res);
+jobsRouter.post('/:id/fail', requireMaker, (req, res) => {
+  const job = receivedJob(req, res);
   const b = bodyOf(req);
   res.json(failJob(job, optStr(b.note, 'Note', 500), b.used));
 });
 
-jobsRouter.post('/:id/reject', requireAdmin, (req, res) => {
-  const job = accessibleJob(idParam(req), res);
+jobsRouter.post('/:id/reject', requireMaker, (req, res) => {
+  const job = receivedJob(req, res);
   res.json(rejectJob(job, optStr(bodyOf(req).note, 'Reason', 500)));
 });
 
-jobsRouter.post('/:id/requeue', requireAdmin, (req, res) => {
-  res.json(requeueJob(accessibleJob(idParam(req), res)));
+jobsRouter.post('/:id/requeue', requireMaker, (req, res) => {
+  res.json(requeueJob(receivedJob(req, res)));
 });
 
 // ---------- new details, for the person to accept or not ----------
 
-/** What the owner's rates give for other numbers, to fill in the price. */
-jobsRouter.post('/:id/price', requireAdmin, (req, res) => {
-  const job = accessibleJob(idParam(req), res);
+/** What the Maker's rates give for other numbers, to fill in the price. */
+jobsRouter.post('/:id/price', requireMaker, (req, res) => {
+  const job = receivedJob(req, res);
   res.json({ price: costFor(job, readNumbers(job, req.body)).total });
 });
 
-jobsRouter.post('/:id/change', requireAdmin, (req, res) => {
-  res.json(sendChange(accessibleJob(idParam(req), res), bodyOf(req)));
+jobsRouter.post('/:id/change', requireMaker, (req, res) => {
+  res.json(sendChange(receivedJob(req, res), bodyOf(req)));
 });
 
-jobsRouter.delete('/:id/change', requireAdmin, (req, res) => {
-  res.json(withdrawChange(accessibleJob(idParam(req), res)));
+jobsRouter.delete('/:id/change', requireMaker, (req, res) => {
+  res.json(withdrawChange(receivedJob(req, res)));
 });
 
 jobsRouter.post('/:id/change/answer', requireUser, (req, res) => {
-  const job = accessibleJob(idParam(req), res);
-  if (job.userId !== me(res).id) throw forbidden('Only the person who sent this print can answer.');
+  const job = sentJob(req, res);
   const b = bodyOf(req);
   if (typeof b.accept !== 'boolean') throw badRequest('Say whether to continue or cancel.');
   res.json(answerChange(job, b.accept, b.sentAt));
 });
 
-jobsRouter.patch('/:id', requireAdmin, (req, res) => {
-  const job = accessibleJob(idParam(req), res);
+jobsRouter.patch('/:id', requireMaker, (req, res) => {
+  const job = receivedJob(req, res);
   const b = bodyOf(req);
   const sets: string[] = [];
   const values: (string | number | null)[] = [];
@@ -275,14 +291,14 @@ jobsRouter.patch('/:id', requireAdmin, (req, res) => {
   }
   if (b.printerId !== undefined) {
     if (job.status === 'printing') throw conflict('You cannot move a print that is already running.');
-    const printer = getPrinter(num(b.printerId, 'Printer', { int: true }));
-    if (!printer || !printer.active) throw badRequest('Printer not found.');
+    const printer = printerInService(num(b.printerId, 'Printer', { int: true }), me(res).id);
+    if (!printer) throw badRequest('Printer not found.');
     sets.push('printer_id = ?');
     values.push(printer.id);
   }
   let filaments: { slot: number; grams: number }[] = [];
   if (b.estimate !== undefined) {
-    // MakerWorld's numbers are for the designer's settings; the owner's Bambu Studio may print with others.
+    // MakerWorld's numbers are for the designer's settings; the Maker's Bambu Studio may print with others.
     if (!job.makerworld) throw badRequest('Only the time and filament of MakerWorld prints can be corrected.');
     if (job.status !== 'queued' && job.status !== 'printing') throw conflict('This print is not active.');
     if (job.change) throw conflict('This print is waiting for an answer about its new details.');

@@ -593,6 +593,9 @@ dialog.modal::backdrop { background: rgb(21 19 15 / 0.5); }
 .perks p { color: var(--ink-muted); margin: var(--space-1) 0 0; }
 .landing-end { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); padding: var(--space-7) var(--space-5); text-align: center; }
 .landing-end p { margin: 0 0 var(--space-2); }
+.landing-makers { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-4) var(--space-6); padding: var(--space-6); }
+.landing-makers > div { flex: 1 1 320px; }
+.landing-makers p { margin: var(--space-2) 0 0; }
 .landing-spools { display: flex; justify-content: center; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-2); }
 @media (max-width: 900px) {
   .landing-hero, .steps { grid-template-columns: 1fr; }
@@ -752,3 +755,25 @@ dialog.modal::backdrop { background: rgb(21 19 15 / 0.5); }
   padding: var(--space-3); border-radius: var(--radius-md); background: var(--sunken); box-shadow: inset 0 0 0 1px var(--line);
   font: var(--type-figure-sm); overflow-wrap: anywhere; user-select: all;
 }
+
+/* ---------- Makers and Users ---------- */
+.kind-choice { border: 0; margin: 0; padding: 0; min-width: 0; }
+.kind-choice legend { padding: 0; margin-bottom: var(--space-2); }
+.kind-choice .option-card { position: relative; }
+.kind-choice .option-card .small { display: block; margin-top: 2px; }
+/* The real radio stays in place, so the keyboard and the "pick one" message work. */
+.kind-choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.kind-choice .option-card:focus-within:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.maker-head { margin-bottom: var(--space-3); overflow-wrap: anywhere; }
+.maker-head-sm { margin-bottom: var(--space-2); }
+.maker-note { display: flex; gap: var(--space-2); margin: calc(-1 * var(--space-1)) 0 var(--space-3); font: var(--type-caption); color: var(--ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.maker-note svg { flex: none; margin-top: 2px; }
+/* A new Maker's first steps, on the home page. */
+.start-steps { list-style: none; margin: var(--space-3) 0 0; padding: 0; }
+.start-steps li { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) 0; border-top: 1px solid var(--line); }
+.start-steps li:first-child { border-top: 0; }
+.start-steps .grow { display: flex; flex-direction: column; }
+.start-mark { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-pill); background: var(--sunken); color: var(--ink-muted); font: var(--type-figure-sm); }
+.start-steps .done b { color: var(--ink-muted); }
+.start-steps .done .start-mark { background: var(--done-soft); color: var(--done); }
+@media (max-width: 560px) { .start-steps li { flex-wrap: wrap; } .start-steps .grow { flex-basis: calc(100% - 28px - var(--space-3)); } .start-steps .btn { margin-left: calc(28px + var(--space-3)); } }

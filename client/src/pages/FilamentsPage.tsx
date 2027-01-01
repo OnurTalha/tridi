@@ -6,6 +6,7 @@ import { grams, money } from '../lib/format.ts';
 import { locale, t, tr } from '../lib/i18n.tsx';
 import { SPOOL_GROUPINGS, SPOOL_SORTS, groupLeft, groupSpools, sortSpools, type SpoolGroup, type SpoolGrouping, type SpoolSort } from '../lib/spoolGroups.ts';
 import { SpoolCard, paceText } from '../components/SpoolCard.tsx';
+import { useMakers } from '../components/MakerPrinters.tsx';
 import { SpoolTools, type SpoolTool } from '../components/SpoolDialogs.tsx';
 import { OwnPrints, useOwnPrints } from '../components/OwnPrints.tsx';
 import { AmsBanner, AmsImportModal, useAmsCandidates } from '../components/AmsImport.tsx';
@@ -43,15 +44,17 @@ interface Open {
 }
 
 export function FilamentsPage() {
-  const { isAdmin } = useSession();
+  const { isMaker } = useSession();
   const [showArchived, setShowArchived] = useState(false);
-  const list = useApi<Filament[]>(isAdmin && showArchived ? '/filaments?all=1' : '/filaments');
+  const list = useApi<Filament[]>(!isMaker ? '/filaments' : showArchived ? '/filaments?mine=1&all=1' : '/filaments?mine=1');
+  const makers = useMakers(!isMaker);
+  const [makerId, setMakerId] = useState<number | null>(null);
   const [material, setMaterial] = useState<string>('');
   const [sort, setSort] = useState<SpoolSort>(() => saved(SORT_KEY, SPOOL_SORTS));
   const [grouping, setGrouping] = useState<SpoolGrouping>(() => saved(GROUP_KEY, SPOOL_GROUPINGS));
   const [open, setOpen] = useState<Open | null>(null);
-  const ams = useAmsCandidates(isAdmin);
-  const runs = useOwnPrints(isAdmin);
+  const ams = useAmsCandidates(isMaker);
+  const runs = useOwnPrints(isMaker);
   const [importing, setImporting] = useState(false);
   const [params, setParams] = useSearchParams();
 
@@ -73,7 +76,9 @@ export function FilamentsPage() {
   useEffect(() => save(GROUP_KEY, grouping), [grouping]);
 
   if (list.loading) return <Loading />;
-  const spools = list.data ?? [];
+  const makerOf = new Map(makers.map((m) => [m.id, m]));
+  const several = makers.length > 1;
+  const spools = (list.data ?? []).filter((f) => makerId === null || f.makerId === makerId);
   const active = spools.filter((f) => f.active);
   const materials = ['', ...Array.from(new Set(spools.map((f) => f.material))).sort()];
   const shown = material === '' ? spools : spools.filter((f) => f.material === material);
@@ -94,7 +99,7 @@ export function FilamentsPage() {
         key={f.id}
         filament={f}
         extra={
-          isAdmin ? (
+          isMaker ? (
             <div className="small muted">
               {/* The roll's own grams only add something when spares or reservations make "available" differ. */}
               {f.spares > 0 || f.reserved > 0
@@ -107,10 +112,12 @@ export function FilamentsPage() {
                 </>
               )}
             </div>
+          ) : several ? (
+            <div className="small muted">{t('At {maker}', { maker: makerOf.get(f.makerId)?.name ?? t('another Maker') })}</div>
           ) : undefined
         }
         actions={
-          isAdmin ? (
+          isMaker ? (
             <>
               <button className="btn btn-sm" onClick={() => tool(f, 'weigh')}>
                 <IconScale /> {t('Weigh')}
@@ -135,10 +142,10 @@ export function FilamentsPage() {
           <h1>{t('Filament')}</h1>
           <p>
             {active.length ? t('{n} spools · {total} available in total.', { n: active.length, total: grams(total) }) : t('What is on the shelf right now.')}{' '}
-            {!isAdmin && t('Reserved means it is already promised to prints in the queue.')}
+            {!isMaker && t('Reserved means it is already promised to prints in the queue.')}
           </p>
         </div>
-        {isAdmin && (
+        {isMaker && (
           <div className="row">
             <Switch checked={showArchived} onChange={setShowArchived} label={t('Show archived')} />
             {!!ams.data?.length && (
@@ -153,9 +160,9 @@ export function FilamentsPage() {
         )}
       </div>
 
-      {isAdmin && <AmsBanner candidates={ams.data} onReview={() => setImporting(true)} />}
+      {isMaker && <AmsBanner candidates={ams.data} onReview={() => setImporting(true)} />}
 
-      {isAdmin && active.length > 0 && (
+      {isMaker && active.length > 0 && (
         <div className="kpis filament-kpis">
           <div className="card card-tight kpi">
             <div className="label">{t('On hand')}</div>
@@ -173,9 +180,9 @@ export function FilamentsPage() {
         </div>
       )}
 
-      {isAdmin && <OwnPrints runs={runs.data} spools={spools} onChange={() => (runs.reload(), list.reload())} />}
+      {isMaker && <OwnPrints runs={runs.data} spools={spools} onChange={() => (runs.reload(), list.reload())} />}
 
-      {isAdmin && low.length > 0 && (
+      {isMaker && low.length > 0 && (
         <section className="card section-card">
           <div className="section-head">
             <h2>{t('Running low')}</h2>
@@ -215,7 +222,7 @@ export function FilamentsPage() {
         </section>
       )}
 
-      {spools.length > 0 && (
+      {(spools.length > 0 || makerId !== null) && (
         <div className="row-between filament-toolbar">
           <div className="row" style={{ gap: 'var(--space-2)' }}>
             {materials.length > 2 &&
@@ -226,6 +233,19 @@ export function FilamentsPage() {
               ))}
           </div>
           <div className="row filament-view">
+            {several && (
+              <label className="row small muted sort-pick">
+                {t('Maker')}
+                <select className="btn-sm" value={makerId ?? ''} onChange={(e) => setMakerId(e.target.value ? Number(e.target.value) : null)}>
+                  <option value="">{t('All')}</option>
+                  {makers.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="row small muted sort-pick">
               {t('Group')}
               <select className="btn-sm" value={grouping} onChange={(e) => setGrouping(e.target.value as SpoolGrouping)}>
@@ -255,14 +275,14 @@ export function FilamentsPage() {
           <Empty
             title={t('No filament yet')}
             action={
-              isAdmin ? (
+              isMaker ? (
                 <button className="btn" onClick={() => setOpen({ id: null, tool: 'edit', fromDetails: false })}>
                   {t('Add your first spool')}
                 </button>
               ) : undefined
             }
           >
-            {isAdmin ? t('Add each spool you have so people can pick colours and you can track what is left.') : t('The owner has not listed any filament yet.')}
+            {isMaker ? t('Add each spool you have so people can pick colours and you can track what is left.') : t('No Maker has listed any filament yet.')}
           </Empty>
         </div>
       ) : (

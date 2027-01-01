@@ -1,12 +1,12 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import { db } from '../db.ts';
-import { me, requireAdmin, requireUser } from '../auth.ts';
+import { me, requireAdmin, requireMaker, requireUser } from '../auth.ts';
 import { badRequest, bodyOf, bool, conflict, idParam, isoOrNull, notFound, num, oneOf, optStr, setClause, str, type Body } from '../http.ts';
-import { getPrinter, listPrinters } from '../repo.ts';
+import { getMaker, getPrinter, listPrinters } from '../repo.ts';
 import { availabilityFor, computeSchedule } from '../schedule.ts';
 import { syncLinks, testConnection } from '../bambu.ts';
 import { BED_TYPES } from '../../shared/presets.ts';
-import type { PrinterStatus, PrinterWithAvailability } from '../../shared/types.ts';
+import type { MakerInfo, Printer, PrinterStatus, PrinterWithAvailability } from '../../shared/types.ts';
 
 export const printersRouter = Router();
 
@@ -18,7 +18,8 @@ function readHost(v: unknown): string {
   return host;
 }
 
-function readPrinter(b: Body, requireName: boolean) {
+/** `connect`: may set the live connection, which the server makes over its own network, so that's for the site owner only. */
+function readPrinter(b: Body, { requireName, connect }: { requireName: boolean; connect: boolean }) {
   const has = (k: string) => k in b && b[k] !== undefined;
   let accessCode: string | undefined;
   if (has('accessCode') && typeof b.accessCode === 'string' && b.accessCode.trim() !== '') {
@@ -26,6 +27,13 @@ function readPrinter(b: Body, requireName: boolean) {
     if (accessCode.length > 32) throw badRequest('That access code looks too long.');
   }
   if (b.clearConnection === true) accessCode = '';
+  const connection = connect
+    ? {
+        bambu_host: b.clearConnection === true ? '' : has('bambuHost') ? readHost(b.bambuHost) : undefined,
+        bambu_serial: b.clearConnection === true ? '' : has('bambuSerial') ? optStr(b.bambuSerial, 'Serial number', 40).toUpperCase() : undefined,
+        bambu_access_code: accessCode,
+      }
+    : {};
   return {
     name: requireName || has('name') ? str(b.name, 'Name', { max: 60 }) : undefined,
     model: has('model') ? optStr(b.model, 'Model', 80) : undefined,
@@ -42,27 +50,37 @@ function readPrinter(b: Body, requireName: boolean) {
     notes: has('notes') ? optStr(b.notes, 'Notes') : undefined,
     active: has('active') ? (bool(b.active) ? 1 : 0) : undefined,
     bed_type: has('bedType') ? oneOf(b.bedType, 'Build plate', BED_TYPES) : undefined,
-    bambu_host: b.clearConnection === true ? '' : has('bambuHost') ? readHost(b.bambuHost) : undefined,
-    bambu_serial: b.clearConnection === true ? '' : has('bambuSerial') ? optStr(b.bambuSerial, 'Serial number', 40).toUpperCase() : undefined,
-    bambu_access_code: accessCode,
+    ...connection,
   };
 }
 
-printersRouter.get('/', requireUser, (_req, res) => {
+/** A Maker's own printer. */
+function ownPrinter(req: Request, res: Response): Printer {
+  const printer = getPrinter(idParam(req));
+  if (!printer || printer.makerId !== me(res).id) throw notFound('Printer not found.');
+  return printer;
+}
+
+/** Every Maker's printers, or with ?mine=1 the signed-in Maker's own. */
+printersRouter.get('/', requireUser, (req, res) => {
   const user = me(res);
   const schedule = computeSchedule();
-  const out: PrinterWithAvailability[] = listPrinters().map((p) => {
+  const makers = new Map<number, MakerInfo>();
+  const out: PrinterWithAvailability[] = listPrinters(req.query.mine === '1' ? user.id : undefined).map((p) => {
+    const maker = makers.get(p.makerId) ?? getMaker(p.makerId)!;
+    makers.set(p.makerId, maker);
     const availability = schedule.printers.get(p.id)!;
-    if (user.role === 'admin') return { ...p, availability };
-    // Connection details and other people's prints are for the owner only.
-    return { ...p, connection: null, availability: availabilityFor(user.id, availability) };
+    if (p.makerId === user.id) return { ...p, maker, availability };
+    // Connection details and other people's prints are for the printer's Maker only.
+    return { ...p, maker, connection: null, availability: availabilityFor(user.id, availability) };
   });
   res.json(out);
 });
 
-printersRouter.post('/', requireAdmin, (req, res) => {
-  const fields = readPrinter(bodyOf(req), true);
-  const { sql, values } = setClause(fields);
+printersRouter.post('/', requireMaker, (req, res) => {
+  const user = me(res);
+  const fields = readPrinter(bodyOf(req), { requireName: true, connect: user.role === 'admin' });
+  const { sql, values } = setClause({ maker_id: user.id, ...fields });
   const cols = sql.split(', ').map((s) => s.replace(' = ?', ''));
   const r = db.prepare(`INSERT INTO printers (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).run(...values);
   syncLinks();
@@ -76,7 +94,7 @@ printersRouter.post('/test-connection', requireAdmin, async (req, res) => {
   const serial = optStr(b.serial, 'Serial number', 40).toUpperCase();
   let code = typeof b.accessCode === 'string' ? b.accessCode.trim() : '';
   if (!code && b.printerId !== undefined) {
-    const row = db.prepare('SELECT bambu_access_code FROM printers WHERE id = ?').get(num(b.printerId, 'Printer', { int: true })) as
+    const row = db.prepare('SELECT bambu_access_code FROM printers WHERE id = ? AND maker_id = ?').get(num(b.printerId, 'Printer', { int: true }), me(res).id) as
       | { bambu_access_code: string }
       | undefined;
     code = row?.bambu_access_code ?? '';
@@ -90,18 +108,16 @@ printersRouter.post('/test-connection', requireAdmin, async (req, res) => {
   }
 });
 
-printersRouter.patch('/:id', requireAdmin, (req, res) => {
-  const id = idParam(req);
-  if (!getPrinter(id)) throw notFound('Printer not found.');
-  const { sql, values } = setClause(readPrinter(bodyOf(req), false));
+printersRouter.patch('/:id', requireMaker, (req, res) => {
+  const { id } = ownPrinter(req, res);
+  const { sql, values } = setClause(readPrinter(bodyOf(req), { requireName: false, connect: me(res).role === 'admin' }));
   if (sql) db.prepare(`UPDATE printers SET ${sql} WHERE id = ?`).run(...values, id);
   syncLinks();
   res.json(getPrinter(id));
 });
 
-printersRouter.delete('/:id', requireAdmin, (req, res) => {
-  const id = idParam(req);
-  if (!getPrinter(id)) throw notFound('Printer not found.');
+printersRouter.delete('/:id', requireMaker, (req, res) => {
+  const { id } = ownPrinter(req, res);
   const active = db.prepare("SELECT COUNT(*) AS c FROM jobs WHERE printer_id = ? AND status IN ('queued', 'printing')").get(id) as {
     c: number;
   };

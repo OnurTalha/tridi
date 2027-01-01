@@ -1,14 +1,14 @@
 /**
- * The owner's own prints: anything a connected printer runs that isn't a request (sent from Bambu
+ * A Maker's own prints: anything a connected printer runs that isn't a request (sent from Bambu
  * Studio, Handy or MakerWorld). Each one is kept as a run, with the spools the AMS fed it from, so
  * its filament can be taken off those spools. The printer doesn't report grams, so when a run ends
- * it waits for the owner to count it (prefilled from the last time the same print was counted).
+ * it waits for the Maker to count it (prefilled from the last time the same print was counted).
  *
  * Like the request tracker, it only acts on what it sees, and it keeps working across restarts:
  * a run still open when the app starts again is continued, or closed if the printer moved on.
  *
  * Some of these are requests after all: a print opened from MakerWorld has no request number in its
- * name, and plates can have names of their own. While such a request waits, the queue asks the owner
+ * name, and plates can have names of their own. While such a request waits, the queue asks the Maker
  * whether the run is that request (unknownPrints), and the answer hands the run to the tracker.
  */
 import { db, nowIso, tx } from './db.ts';
@@ -34,7 +34,7 @@ interface RunRow {
   progress: number | null;
   status: PrinterRun['status'];
   spools: string;
-  /** 1 once the owner said it's their own print. */
+  /** 1 once the Maker said it's their own print. */
   own: number;
 }
 
@@ -53,7 +53,7 @@ function openRun(printerId: number): RunRow | undefined {
     | undefined;
 }
 
-/** The print belongs to a request, which the request tracker (or the owner) takes the filament for. */
+/** The print belongs to a request, which the request tracker (or the Maker) takes the filament for. */
 function isRequest(t: Transition): boolean {
   // The tracker has seen it first, so a request it recognised is the one the printer is on.
   return !!(printingOn(t.printerId) ?? matchQueuedJob(t.printerId, t.jobName) ?? matchQueuedJob(t.printerId, t.fileName));
@@ -130,7 +130,7 @@ export function startRunTracker(): void {
 
 // ---------- is it a request after all? ----------
 
-/** Whether the owner may say that this run is (a plate of) this request. */
+/** Whether the Maker may say that this run is (a plate of) this request. */
 function couldBe(run: RunRow, job: Job): boolean {
   if (run.own || run.printer_id === null || job.printerId !== run.printer_id || job.change) return false;
   const printing = run.status === 'running';
@@ -152,18 +152,18 @@ const alike = (run: RunRow, job: Job): boolean => {
   return !!name && [job.title, job.makerworld?.designTitle ?? '', job.makerworld?.profileTitle ?? ''].map(normName).some((n) => !!n && (name.includes(n) || n.includes(name)));
 };
 
-/** Prints without a request that may be one of those waiting, newest first. */
-export function unknownPrints(): UnknownPrint[] {
+/** Prints without a request that may be one of those waiting for this Maker, newest first. */
+export function unknownPrints(makerId: number): UnknownPrint[] {
   if (!getSettings().autoTrack) return [];
   const runs = db
     .prepare(
       `SELECT r.*, p.name AS printer_name FROM printer_runs r JOIN printers p ON p.id = r.printer_id
-       WHERE r.own = 0 AND (r.status = 'running' OR (r.status = 'to_count' AND r.outcome = 'finished')) ORDER BY r.id DESC LIMIT 20`,
+       WHERE p.maker_id = ? AND r.own = 0 AND (r.status = 'running' OR (r.status = 'to_count' AND r.outcome = 'finished')) ORDER BY r.id DESC LIMIT 20`,
     )
-    .all() as unknown as RunRow[];
+    .all(makerId) as unknown as RunRow[];
   if (!runs.length) return [];
   // In the order they're printed: a request that has started first, then the queue.
-  const jobs = listJobs({ statuses: ['printing', 'queued'] }).sort((a, b) => Number(b.status === 'printing') - Number(a.status === 'printing') || a.id - b.id);
+  const jobs = listJobs({ makerId, statuses: ['printing', 'queued'] }).sort((a, b) => Number(b.status === 'printing') - Number(a.status === 'printing') || a.id - b.id);
   return runs
     .map((run) => ({
       runId: run.id,
@@ -196,13 +196,14 @@ function giveTo(run: RunRow, jobId: number): void {
   db.prepare("UPDATE printer_runs SET status = 'skipped' WHERE id = ?").run(run.id);
 }
 
-/** The owner says which request a run is, or that it's their own print (null). */
-export function answerUnknown(runId: number, jobId: number | null): Job | null {
-  const run = requireRun(runId);
+/** The Maker says which request a run is, or that it's their own print (null). */
+export function answerUnknown(makerId: number, runId: number, jobId: number | null): Job | null {
+  const run = requireRun(makerId, runId);
   if (jobId === null) {
     db.prepare('UPDATE printer_runs SET own = 1 WHERE id = ?').run(run.id);
     return null;
   }
+  // Only requests on the run's own printer can be it, so never another Maker's.
   if (!couldBe(run, requireJob(jobId))) throw conflict("That print can't be this request any more. Reload the page to see what changed.");
   giveTo(run, jobId);
   // Its other plates have the same name, so they don't need an answer of their own.
@@ -215,7 +216,7 @@ export function answerUnknown(runId: number, jobId: number | null): Job | null {
   return getJob(jobId);
 }
 
-/** The owner starts a request in the queue. If the printer is already printing something Tridi couldn't place, that's it. */
+/** The Maker starts a request in the queue. If the printer is already printing something Tridi couldn't place, that's it. */
 export function startByHand(job: Job, printerId: number | null): Job {
   const started = startJob(job, printerId);
   const live = liveWithMatches(started.printerId!);
@@ -230,14 +231,19 @@ export function startByHand(job: Job, printerId: number | null): Job {
   return getJob(job.id)!;
 }
 
-// ---------- for the owner ----------
+// ---------- for the Maker ----------
 
-/** Grams per spool the last time a finished print with this name was counted. */
+/** Grams per spool the last time the same Maker counted a finished print with this name. */
 function lastTime(run: RunRow, spools: RunSpool[]): number[] | null {
   if (!run.name || run.outcome === 'stopped') return null;
   const prev = db
-    .prepare("SELECT spools FROM printer_runs WHERE status = 'counted' AND outcome = 'finished' AND name = ? AND id != ? ORDER BY id DESC LIMIT 1")
-    .get(run.name, run.id) as { spools: string } | undefined;
+    .prepare(
+      `SELECT r.spools FROM printer_runs r JOIN printers p ON p.id = r.printer_id
+       WHERE r.status = 'counted' AND r.outcome = 'finished' AND r.name = ? AND r.id != ?
+         AND p.maker_id = (SELECT maker_id FROM printers WHERE id = ?)
+       ORDER BY r.id DESC LIMIT 1`,
+    )
+    .get(run.name, run.id, run.printer_id) as { spools: string } | undefined;
   if (!prev) return null;
   const grams = parseSpools(prev.spools).map((s) => s.grams ?? 0);
   const n = Math.max(1, spools.length);
@@ -264,26 +270,26 @@ function toRun(r: RunRow): PrinterRun {
 }
 
 /** Own prints still printing or waiting to be counted, newest first. */
-export function pendingRuns(): PrinterRun[] {
+export function pendingRuns(makerId: number): PrinterRun[] {
   const rows = db
     .prepare(
-      `SELECT r.*, p.name AS printer_name FROM printer_runs r LEFT JOIN printers p ON p.id = r.printer_id
-       WHERE r.status IN ('running', 'to_count') ORDER BY r.id DESC LIMIT 50`,
+      `SELECT r.*, p.name AS printer_name FROM printer_runs r JOIN printers p ON p.id = r.printer_id
+       WHERE p.maker_id = ? AND r.status IN ('running', 'to_count') ORDER BY r.id DESC LIMIT 50`,
     )
-    .all() as unknown as RunRow[];
+    .all(makerId) as unknown as RunRow[];
   return rows.map(toRun);
 }
 
-function requireRun(id: number): RunRow {
-  const run = db.prepare('SELECT * FROM printer_runs WHERE id = ?').get(id) as RunRow | undefined;
+function requireRun(makerId: number, id: number): RunRow {
+  const run = db.prepare('SELECT r.* FROM printer_runs r JOIN printers p ON p.id = r.printer_id WHERE r.id = ? AND p.maker_id = ?').get(id, makerId) as RunRow | undefined;
   if (!run) throw notFound('That print is not in the list any more.');
   if (run.status === 'counted' || run.status === 'skipped') throw conflict('That print has already been counted.');
   return run;
 }
 
-/** Takes what the owner counted off the spools: items = [{ filamentId, grams }], in the run's spool order. */
-export function countRun(id: number, items: Body[]): void {
-  const run = requireRun(id);
+/** Takes what the Maker counted off their spools: items = [{ filamentId, grams }], in the run's spool order. */
+export function countRun(makerId: number, id: number, items: Body[]): void {
+  const run = requireRun(makerId, id);
   if (items.length > 16) throw badRequest('That is too many spools for one print.');
   const known = parseSpools(run.spools);
   const counted: RunSpool[] = [];
@@ -292,7 +298,7 @@ export function countRun(id: number, items: Body[]): void {
     const grams = num(item.grams, 'Grams', { min: 0, max: 20000 });
     const filamentId = item.filamentId === null || item.filamentId === undefined || item.filamentId === '' ? null : num(item.filamentId, 'Spool', { int: true, min: 1 });
     if (grams > 0 && filamentId === null) throw badRequest('Pick the spool for each amount.');
-    if (filamentId !== null && !db.prepare('SELECT 1 FROM filaments WHERE id = ?').get(filamentId)) throw notFound('Spool not found.');
+    if (filamentId !== null && !db.prepare('SELECT 1 FROM filaments WHERE id = ? AND maker_id = ?').get(filamentId, makerId)) throw notFound('Spool not found.');
     if (filamentId !== null && grams > 0) bySpool.set(filamentId, (bySpool.get(filamentId) ?? 0) + grams);
     const seen = known[i];
     counted.push({ filamentId, label: seen?.label ?? '', type: seen?.type ?? null, color: seen?.color ?? null, grams });
@@ -309,7 +315,7 @@ export function countRun(id: number, items: Body[]): void {
 }
 
 /** Leaves the spools as they are (e.g. it was a request after all). */
-export function skipRun(id: number): void {
-  const run = requireRun(id);
+export function skipRun(makerId: number, id: number): void {
+  const run = requireRun(makerId, id);
   db.prepare("UPDATE printer_runs SET status = 'skipped', ended_at = COALESCE(ended_at, ?) WHERE id = ?").run(nowIso(), run.id);
 }

@@ -154,7 +154,7 @@ export function MakerWorldPicker({
 
       {model.needsPurchase && <Notice>{t('This model has to be bought on MakerWorld before it can be printed.')}</Notice>}
       <p className="small muted">
-        {tr('Time and filament are <b>MakerWorld’s numbers</b> for each profile. The owner prints it from MakerWorld.')}
+        {tr('Time and filament are <b>MakerWorld’s numbers</b> for each profile. The Maker prints it from MakerWorld.')}
       </p>
     </div>
   );

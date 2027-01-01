@@ -1,20 +1,28 @@
 # Tridi
 
-A self-hosted web app that lets family and friends send print requests to your 3D printers. You don't have to discuss each print with them.
+A self-hosted web app that lets people send print requests to other people's 3D printers. Nobody has to discuss each print.
+
+Everyone who signs up says which of the two they are:
+
+- **Maker:** has a 3D printer. A Maker adds printers and filament, sets prices, and works through their own queue.
+- **User:** wants something printed. A User picks a Maker's printer, sends a model and follows it until it's ready.
+
+One Maker is enough, for instance for family and friends. See "Makers and Users" below for what each one sees.
 
 People paste a **MakerWorld link**, or upload their own model. Before they confirm, they see:
 
-- a **3D preview** on your printer's build plate, in the filament colour they picked (for uploaded files; a MakerWorld print shows the designer's pictures)
+- **whose printers** there are, and when each one is free
+- a **3D preview** on the printer's build plate, in the filament colour they picked (for uploaded files; a MakerWorld print shows the designer's pictures)
 - the **sliced layers**, once Bambu Studio has sliced their file: plate by plate, with a slider, supports included. Files that were already sliced show them right away
-- the **exact print time and filament usage**, sliced with Bambu Studio using your printer's profile
+- the **exact print time and filament usage**, sliced with Bambu Studio using the printer's profile
 - **when it will be ready**, based on what the printer is doing right now and who is in the queue
 - the **price**, itemised: filament, electricity, optional machine time, markup, handling fee and rounding
 
-Other people's prints only show as busy time: names and print titles are visible to you and to the person who sent the print, nobody else.
+Other people's prints only show as busy time: names and print titles are visible to the person who sent the print and to the Maker who prints it, nobody else.
 
-They can also see your **filament inventory**, including which spools are loaded in the AMS, and **live printer status**: progress, layer and time left. They get an **email** when their print starts, finishes, fails or is declined, and when you send new details for it.
+They can also see each Maker's **filament inventory**, including which spools are loaded in the AMS, and **live printer status**: progress, layer and time left. They get an **email** when their print starts, finishes, fails or is declined, and when the Maker sends new details for it.
 
-**MakerWorld links** are the quickest way in. After pasting one, people pick the print profile, if the model has several, and which of its plates to print. Profiles made for one of your printers come first, marked with its name, such as "Suitable for A1". The time and filament are MakerWorld's own numbers for that profile, so nobody has to download anything. MakerWorld slices most profiles for several printers, so people see its numbers for the printer they pick. When it has none for that printer, they see the ones for the printer the profile was made for, marked as approximate. When you print it, the Queue's **Open on MakerWorld** button opens the exact profile; print it from there with *Open in Bambu Studio*. Tridi only reads a model's public details. MakerWorld files need a login, so Tridi never downloads them.
+**MakerWorld links** are the quickest way in. After pasting one, people pick the print profile, if the model has several, and which of its plates to print. Profiles made for one of the printers here come first, marked with its name, such as "Suitable for A1". The time and filament are MakerWorld's own numbers for that profile, so nobody has to download anything. MakerWorld slices most profiles for several printers, so people see its numbers for the printer they pick. When it has none for that printer, they see the ones for the printer the profile was made for, marked as approximate. When you print it, the Queue's **Open on MakerWorld** button opens the exact profile; print it from there with *Open in Bambu Studio*. Tridi only reads a model's public details. MakerWorld files need a login, so Tridi never downloads them.
 
 A print that's set up but not sent is **saved as a draft** automatically. People can leave and pick it up later from *New print*, *My prints* or the home page.
 
@@ -22,7 +30,7 @@ The app is in **English and Turkish**. Everyone starts in their browser's langua
 
 Colours are **light or dark**, following the phone's or computer's own setting. The sun / moon button next to EN | TR switches between them; *Your account → Theme* goes back to following the device. That choice is saved on each device separately.
 
-You get:
+A Maker gets:
 
 - a **queue** with ready-to-print sliced files
 - **new details for a request**: when the print turns out different from what the person agreed to, they decide whether to go on (see below)
@@ -47,7 +55,7 @@ npm run build
 npm start          # production at http://localhost:3000
 ```
 
-On first visit you create the **owner account**. Then:
+On first visit you create the first account. It's the **site owner** and a Maker at the same time. Then:
 
 1. **Printers → Add printer.** Pick your model (e.g. *Bambu Lab A1*) to fill in the defaults, and choose your build plate. To get live status, fill in the **Live status** section (see below) and press **Test connection**.
 2. **Filament → Add spool.** Add each spool with its material, brand, colour, grams left and price per kg. Material and brand pick the matching Bambu Studio filament profile when slicing. If you're not sure how much is left, **Weigh** it afterwards (see "Keeping filament right" below).
@@ -56,12 +64,31 @@ On first visit you create the **owner account**. Then:
    - **Bambu spools** with an RFID tag come with their product name, Bambu's colour name (when Bambu Studio is installed), weight and grams left. The tag identifies the spool itself, so it's never added twice.
    - **Other spools** come with material and colour only. Fill in the grams left, because the AMS can't measure them. Tridi can only recognise them by material and colour, so a second identical spool shows as "Looks like your …", and you can still add it as a new one.
    - Spools you save stay in your inventory after you take them out of the AMS. Spools you choose not to add aren't asked about again; **Import from AMS** shows them all.
-3. **Settings.** Set:
+3. **Settings → Your printing.** Set:
+   - how people reach you and pay you
    - pricing (all prices are in Turkish lira, ₺)
+4. **Settings → The site.** Set:
    - the **app address** (e.g. `http://192.168.1.106:3000`), which is used in email links and the sign-up link
-   - a "How to pay" note
    - **email** (see below)
-4. **Settings → Sign-up link.** Anyone can create an account (there's no invite code), so share the link wherever you like. Visitors who aren't signed in first see a short page that explains how it works in three steps and what the app takes care of for them. It gives estimates rather than exact times and prices, because an uploaded model only gets exact numbers once it's sliced. New accounts are limited to 5 per hour from one address, against bulk sign-ups. You can delete unwanted accounts under **Settings → People**.
+5. **Settings → The site → Sign-up link.** Anyone can create an account, as a User or as a Maker (there's no invite code), so share the link wherever you like. Visitors who aren't signed in first see a short page that explains how it works in three steps and what the app takes care of for them. It gives estimates rather than exact times and prices, because an uploaded model only gets exact numbers once it's sliced. New accounts are limited to 5 per hour from one address, against bulk sign-ups. You can delete unwanted accounts under **Settings → The site → People**.
+
+## Makers and Users
+
+| | User | Maker | Site owner |
+|---|---|---|---|
+| Send prints to any Maker, follow them, cancel while they wait | ✓ | ✓ | ✓ |
+| Own printers, filament, prices, queue and payments | | ✓ | ✓ |
+| Live status and automatic tracking | | | ✓ |
+| Email, Google sign-in, slicing, accounts | | | ✓ |
+
+- **Signing up:** people choose between *I want something printed* and *I have a 3D printer*. Someone who signs up with Google without choosing is asked once, before the app opens. Everyone can switch later under *Your account*. A Maker can only stop once no request is open; their printers and filament are kept in case they come back.
+- **New Makers** can take requests as soon as they've added a printer. Nobody approves them first.
+- **Kept apart:** a Maker sees only the requests sent to their own printers, and the files that came with them. That goes for the site owner too. Prices, payments, settings and the cost of a spool are each Maker's own.
+- **What others see of a Maker:** a name (their first name until they set another), a note if they write one, and their printers and filament. Nothing says where they are. How to reach them is shown only to people who sent them a request, and how to pay when someone is about to send one.
+- **Live status** is for the site owner's printers only, because the server connects to printers over its own network. Other Makers start and finish their prints in the Queue by hand.
+- **Deleting a Maker's account** removes their printers and filament. Requests still open are closed, and the people who sent them get an email.
+
+An update from a version without Makers gives the printers, filament, settings and requests that were there to the first site owner. Everyone else becomes a User.
 
 ## Live status from a Bambu Lab printer
 
@@ -147,7 +174,7 @@ When there's no slicer, the shape-based estimate uses each printer's *speed fact
 When Tridi runs on a small server, the Bambu Studio on your own Mac can do the slicing. A small helper there asks Tridi for work, slices the file and sends the result back. It only makes outgoing connections, so nothing has to be opened on your network.
 
 1. On that computer, get this project (`git clone`, or `git pull` if you have it) and run `npm install`. It needs Bambu Studio and Node.js.
-2. In Tridi, open **Settings → Automation → Slice on another computer** and copy the command.
+2. In Tridi, open **Settings → The site → Automation → Slice on another computer** and copy the command.
 3. Run it in the project folder. On a Mac, the helper then starts by itself whenever you log in. On Linux, the setup prints the command to keep running.
 
 - **While that computer is off or asleep**, new uploads get the shape-based estimate; prints sliced before keep their exact numbers. Tridi notices within a minute, and when the computer is back.
@@ -159,7 +186,7 @@ The helper lives in `~/.tridi-slicer`, with its log in `helper.log`. The code in
 
 ## Email notifications
 
-Settings → Email notifications takes any SMTP account. For **Gmail**:
+Settings → The site → Email notifications takes any SMTP account. Every Maker's emails go out through it. For **Gmail**:
 
 - server `smtp.gmail.com`, port `465`, SSL on
 - username: your address
@@ -169,14 +196,14 @@ Use **Save & send me a test email** to check it. Each person can turn emails off
 
 | Email | Sent to |
 |---|---|
-| New request, answer to new details, printer stopped a print, spool below 150 g | owners |
-| New details to accept or not, print started, ready (with how to pay), failed, declined | the requester |
+| New request, answer to new details, printer stopped a print, spool below 150 g | the Maker |
+| New details to accept or not, print started, ready (with how to pay), failed, declined | the person who sent it |
 
 ## Sign in with Google
 
 People can sign in and sign up with their Google account, next to email and password. It's off until you connect Tridi to Google, which is free and takes a few minutes. Google only sends people back to an address that starts with `https`, or to `localhost`, so this doesn't work on a plain network address such as `http://192.168.1.20:3000`.
 
-1. In Tridi, open **Settings** and check that the **app address** is the one people use, e.g. `https://print.example.com`. Then find **Sign in with Google** and copy the **redirect address**.
+1. In Tridi, open **Settings → The site** and check that the **app address** is the one people use, e.g. `https://print.example.com`. Then find **Sign in with Google** and copy the **redirect address**.
 2. Open [Google Cloud](https://console.cloud.google.com/auth/clients) and create a project if you have none. Google first asks for an app name, a support email and the audience: choose **External**.
 3. Choose **Create client**, type **Web application**, and add the address you copied to **Authorized redirect URIs**.
 4. Copy the **client ID** and **client secret** into Tridi's Settings and save. Google shows the secret only once. The button appears on the sign-in and sign-up pages.
@@ -185,7 +212,7 @@ Tridi asks Google only for the person's name, email address and Google account i
 
 - **New people** get an account with the name and email from Google, and no password. They can set one under *Your account*.
 - **People who already have an account** with the same email enter its password once, and the two are connected. Tridi doesn't check email addresses at sign-up, so this keeps someone from preparing an account with another person's email. They can also connect Google under *Your account*.
-- **If you turn it off**, people without a password can't sign in until you give them one under **Settings → People → Reset password**.
+- **If you turn it off**, people without a password can't sign in until you give them one under **Settings → The site → People → Reset password**.
 
 ## Letting others reach it
 

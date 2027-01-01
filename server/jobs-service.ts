@@ -4,9 +4,9 @@
  */
 import { db, nowIso, tx } from './db.ts';
 import { HttpError, badRequest, conflict, num, type Body } from './http.ts';
-import { getJob, getPrinter, type PlateState } from './repo.ts';
+import { getJob, printerInService, type PlateState } from './repo.ts';
 import { notifyCompleted, notifyFailed, notifyLowStock, notifyPlateStopped, notifyRejected, notifyStarted } from './notify.ts';
-import { logSpool } from './spools.ts';
+import { logSpool, type SpoolChangeResult } from './spools.ts';
 import type { Job, JobStatus } from '../shared/types.ts';
 
 /** Every new status also ends a wait for an answer about new details (changes.ts), and starts counting plates from zero. */
@@ -21,7 +21,7 @@ function setStatus(id: number, status: JobStatus, extra: Record<string, string |
 }
 
 /** Marks the printer idle once nothing is printing on it any more. */
-function releasePrinter(printerId: number | null) {
+export function releasePrinter(printerId: number | null) {
   if (printerId === null) return;
   const printing = db.prepare("SELECT 1 FROM jobs WHERE printer_id = ? AND status = 'printing'").get(printerId);
   if (!printing) db.prepare("UPDATE printers SET status = 'idle' WHERE id = ? AND status IN ('printing', 'paused')").run(printerId);
@@ -33,7 +33,7 @@ function releasePrinter(printerId: number | null) {
  */
 function deductFilament(job: Job, used: unknown, fraction: number) {
   const given = Array.isArray(used) ? (used as Body[]) : [];
-  const low: { colorName: string; material: string; remaining: number }[] = [];
+  const low: SpoolChangeResult[] = [];
   const bySpool = new Map<number, number>(); // one history entry per spool, even when it fed several slots
   for (const f of job.filaments) {
     const entry = given.find((u) => Number(u.slot) === f.slot);
@@ -43,7 +43,7 @@ function deductFilament(job: Job, used: unknown, fraction: number) {
   }
   for (const [filamentId, grams] of bySpool) {
     const r = logSpool(filamentId, 'print', { delta: -grams, jobId: job.id });
-    if (r?.crossedLow) low.push({ colorName: r.colorName, material: r.material, remaining: r.after });
+    if (r?.crossedLow) low.push(r);
   }
   return low;
 }
@@ -56,8 +56,8 @@ function requireAnswer(job: Job) {
 export function startJob(job: Job, printerId: number | null): Job {
   if (job.status !== 'queued') throw conflict('Only queued prints can be started.');
   requireAnswer(job);
-  const printer = printerId ? getPrinter(printerId) : null;
-  if (!printer || !printer.active) throw badRequest('Assign this print to a printer first.');
+  const printer = printerInService(printerId, job.maker?.id ?? null);
+  if (!printer) throw badRequest('Assign this print to a printer first.');
   // One that's between plates leaves the printer free for another.
   if (db.prepare("SELECT 1 FROM jobs WHERE printer_id = ? AND status = 'printing' AND NOT COALESCE(plate_state ->> 'waiting', 0)").get(printer.id)) {
     throw conflict(`${printer.name} is already printing something. Finish that print first.`);
@@ -137,10 +137,10 @@ export function stopPlate(job: Job, progress: number | null): Job {
   const low = tx(() => {
     const bySpool = new Map<number, number>();
     for (const f of job.filaments) if (f.filamentId !== null) bySpool.set(f.filamentId, (bySpool.get(f.filamentId) ?? 0) + f.grams * share);
-    const l = [];
+    const l: SpoolChangeResult[] = [];
     for (const [filamentId, grams] of bySpool) {
       const r = grams >= 0.05 ? logSpool(filamentId, 'print', { delta: -Math.round(grams * 10) / 10, jobId: job.id }) : null;
-      if (r?.crossedLow) l.push({ colorName: r.colorName, material: r.material, remaining: r.after });
+      if (r?.crossedLow) l.push(r);
     }
     savePlates(job, { waiting: true }, `One plate stopped on the printer${pct}, so it has to be printed again.`);
     return l;

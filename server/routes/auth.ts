@@ -16,8 +16,8 @@ import {
 import { appOrigin, finishGoogle, googleEnabled, localPath, startGoogle, type GoogleAttempt, type GoogleProfile } from '../google.ts';
 import { HttpError, badRequest, bodyOf, conflict, oneOf, str } from '../http.ts';
 import { LANGUAGES, isLang } from '../../shared/i18n.ts';
-import { getSettings, publicSettings } from '../settings.ts';
-import type { MeResponse } from '../../shared/types.ts';
+import { getSettings } from '../settings.ts';
+import type { Kind, MeResponse } from '../../shared/types.ts';
 
 const LANGS = LANGUAGES.map((l) => l.value);
 
@@ -36,6 +36,9 @@ function readPassword(v: unknown, field = 'Password'): string {
   if (v.length > 200) throw badRequest(`${field} is too long.`);
   return v;
 }
+
+/** Maker or User. null when they haven't said: the app asks on their first visit. */
+const readKind = (v: unknown): Kind | null => (v === 'maker' || v === 'user' ? v : null);
 
 // Basic brute-force protection for sign-in: 10 failures per 15 minutes per IP.
 const failures = new Map<string, { count: number; resetAt: number }>();
@@ -67,19 +70,17 @@ function recordSignup(ip: string) {
 
 authRouter.get('/me', (req, res) => {
   const user = currentUser(res);
-  const settings = getSettings();
   const body: MeResponse = {
     user,
     needsSetup: userCount() === 0,
     google: googleEnabled(),
     googleEmail: user ? null : (waitingFor(req)?.email ?? null),
-    shopName: settings.shopName,
-    settings: user ? publicSettings(settings) : null,
+    shopName: getSettings().shopName,
   };
   res.json(body);
 });
 
-/** First run: create the owner account. */
+/** First run: create the site owner's account. They're a Maker too. */
 authRouter.post('/setup', (req, res) => {
   if (userCount() > 0) throw conflict('Setup is already complete.');
   const b = bodyOf(req);
@@ -87,7 +88,7 @@ authRouter.post('/setup', (req, res) => {
   const email = readEmail(b.email);
   const password = readPassword(b.password);
   const r = db
-    .prepare("INSERT INTO users (name, email, password_hash, role, language) VALUES (?, ?, ?, 'admin', ?)")
+    .prepare("INSERT INTO users (name, email, password_hash, role, kind, language) VALUES (?, ?, ?, 'admin', 'maker', ?)")
     .run(name, email, hashPassword(password), isLang(b.language) ? b.language : '');
   startSession(res, req, Number(r.lastInsertRowid));
   res.status(201).json({ ok: true });
@@ -105,8 +106,8 @@ authRouter.post('/register', (req, res) => {
     throw conflict('An account with this email already exists. Try signing in.');
   }
   const r = db
-    .prepare('INSERT INTO users (name, email, password_hash, language) VALUES (?, ?, ?, ?)')
-    .run(name, email, hashPassword(password), isLang(b.language) ? b.language : '');
+    .prepare('INSERT INTO users (name, email, password_hash, language, kind) VALUES (?, ?, ?, ?, ?)')
+    .run(name, email, hashPassword(password), isLang(b.language) ? b.language : '', readKind(b.kind));
   recordSignup(ip);
   startSession(res, req, Number(r.lastInsertRowid));
   res.status(201).json({ ok: true });
@@ -141,6 +142,8 @@ interface Attempt extends GoogleAttempt {
   /** Where to go afterwards. */
   from: string;
   language: string;
+  /** What they picked on the sign-up page, for when this makes a new account. */
+  kind: Kind | null;
   /** Set when a signed-in person is connecting Google to this account. */
   connect: number | null;
 }
@@ -190,7 +193,7 @@ authRouter.get('/google', (req, res) => {
   const connect = req.query.connect ? (currentUser(res)?.id ?? null) : null;
   if (req.query.connect && connect === null) return res.redirect('/login');
   const { url, attempt } = startGoogle(origin);
-  const value: Attempt = { ...attempt, from: localPath(req.query.from), language: isLang(req.query.language) ? req.query.language : '', connect };
+  const value: Attempt = { ...attempt, from: localPath(req.query.from), language: isLang(req.query.language) ? req.query.language : '', kind: readKind(req.query.kind), connect };
   res.cookie(ATTEMPT_COOKIE, Buffer.from(JSON.stringify(value)).toString('base64url'), { ...cookie(req, '/api/auth/google'), maxAge: TEN_MINUTES });
   res.redirect(url);
 });
@@ -246,8 +249,8 @@ authRouter.get('/google/callback', async (req, res) => {
     return back('busy');
   }
   const r = db
-    .prepare("INSERT INTO users (name, email, password_hash, language, google_sub) VALUES (?, ?, '', ?, ?)")
-    .run(profile.name, profile.email, attempt.language, profile.sub);
+    .prepare("INSERT INTO users (name, email, password_hash, language, kind, google_sub) VALUES (?, ?, '', ?, ?, ?)")
+    .run(profile.name, profile.email, attempt.language, readKind(attempt.kind), profile.sub);
   recordSignup(ip);
   startSession(res, req, Number(r.lastInsertRowid));
   res.redirect(localPath(attempt.from));
@@ -266,12 +269,21 @@ authRouter.post('/logout', (req, res) => {
   res.json({ ok: true });
 });
 
-/** Change own name and/or password. */
+/** Change own name, password and other choices. */
 authRouter.patch('/me', requireUser, (req, res) => {
   const user = me(res);
   const b = bodyOf(req);
   if (b.name !== undefined) {
     db.prepare('UPDATE users SET name = ? WHERE id = ?').run(str(b.name, 'Name', { max: 80 }), user.id);
+  }
+  if (b.kind !== undefined) {
+    const kind = oneOf(b.kind, 'Kind', ['maker', 'user'] as const);
+    if (kind === 'user' && user.kind === 'maker') {
+      // Their printers and spools are kept, in case they come back, but nobody can send them anything.
+      const open = db.prepare("SELECT COUNT(*) AS c FROM jobs WHERE maker_id = ? AND status IN ('queued', 'printing')").get(user.id) as { c: number };
+      if (open.c > 0) throw conflict('There are still requests in your queue. Finish or decline them first.');
+    }
+    db.prepare('UPDATE users SET kind = ? WHERE id = ?').run(kind, user.id);
   }
   if (b.emailNotify !== undefined) {
     db.prepare('UPDATE users SET email_notify = ? WHERE id = ?').run(b.emailNotify === true ? 1 : 0, user.id);

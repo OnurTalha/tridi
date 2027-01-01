@@ -1,14 +1,20 @@
 // Types shared by the server API and the React client.
 import type { Lang } from './i18n.ts';
 
+/** admin: the site owner, who sets up the site itself. It says nothing about printers (Kind does). */
 export type Role = 'admin' | 'user';
+
+/** What someone is here for: a Maker has printers and takes requests, a User only sends them. Makers can send requests too. */
+export type Kind = 'maker' | 'user';
 
 export interface User {
   id: number;
   name: string;
   email: string;
   role: Role;
-  /** Receives emails about their prints (and, for owners, new requests). */
+  /** null until the person has said which one they are: someone who signed up with Google is asked on their first visit. */
+  kind: Kind | null;
+  /** Receives emails about their prints (and, for Makers, new requests). */
   emailNotify: boolean;
   /** App and email language; '' until the person's first visit sets it. */
   language: Lang | '';
@@ -20,29 +26,50 @@ export interface User {
 }
 
 export interface UserSummary extends User {
+  /** Requests they have sent, to any Maker. */
   jobs: number;
-  unpaid: number;
+  /** Requests still open that they sent or, as a Maker, received. They end when the account is deleted. */
+  open: number;
 }
 
-/** Settings every signed-in user can see. */
-export interface PublicSettings {
-  shopName: string;
-  /** Short message from the owner shown on the home page ("Away until Sunday"). */
+/** What anyone signed in can see of a Maker with a printer. */
+export interface MakerInfo {
+  id: number;
+  name: string;
+  /** Short message shown with their printers ("Away until Sunday"). */
+  note: string;
+}
+
+/** What the people who sent a Maker a request can see too. */
+export interface MakerContact extends MakerInfo {
+  /** How to reach them, in their own words. Where they are is theirs to say here, never shown with their printers. */
+  contact: string;
+  /** How to pay (bank details, cash, etc). */
+  paymentInfo: string;
+}
+
+/** Each Maker's own settings. */
+export interface MakerSettings {
+  /** Shown to everyone with their printers. Empty: the first name on their account. */
+  makerName: string;
+  contact: string;
   announcement: string;
-  /** How to pay (bank details, cash, etc). Shown before confirming and on "My prints". */
   paymentInfo: string;
   startupMinutes: number;
   changeoverMinutes: number;
-}
-
-/** Full settings, owner only. */
-export interface Settings extends PublicSettings {
   electricityPrice: number;
   baseFee: number;
   markupPct: number;
   minCharge: number;
   roundTo: number;
   wastePct: number;
+  /** Email them about new requests, printer problems and low filament. */
+  notifyOwner: boolean;
+}
+
+/** The site's own settings, for the site owner only. */
+export interface Settings {
+  shopName: string;
   /** Address people use to reach the app, for links in emails (e.g. http://192.168.1.20:3000). */
   publicUrl: string;
   smtpHost: string;
@@ -51,8 +78,6 @@ export interface Settings extends PublicSettings {
   smtpUser: string;
   smtpPass: string;
   smtpFrom: string;
-  /** Email owners about new requests and printer problems. */
-  notifyOwner: boolean;
   /** Start/finish app prints automatically from live printer status. */
   autoTrack: boolean;
   /** Slice uploads with Bambu Studio for exact numbers. */
@@ -81,7 +106,7 @@ export interface SlicerWorkerStatus {
   lastSeenAt: string | null;
 }
 
-/** What the owner gets from GET /api/settings: secrets masked, plus status info. */
+/** What the site owner gets from GET /api/settings: secrets masked, plus status info. */
 export interface OwnerSettings extends Settings {
   smtpPassSet: boolean;
   googleClientSecretSet: boolean;
@@ -163,7 +188,7 @@ export interface PrinterLive {
   remainingMin: number | null;
   layer: number | null;
   totalLayers: number | null;
-  /** Owner only: it usually contains the print's title. */
+  /** For the printer's Maker only: it usually contains the print's title. */
   jobName: string | null;
   nozzleTemp: number | null;
   bedTemp: number | null;
@@ -174,6 +199,7 @@ export type PrinterStatus = 'idle' | 'printing' | 'paused' | 'maintenance' | 'of
 
 export interface Printer {
   id: number;
+  makerId: number;
   name: string;
   model: string;
   status: PrinterStatus;
@@ -187,18 +213,18 @@ export interface Printer {
   flowRate: number;
   powerWatts: number;
   hourlyRate: number;
-  /** Owner's own (non-app) print or manual block. */
+  /** The Maker's own (non-app) print or manual block. */
   busyUntil: string | null;
   notes: string;
   active: boolean;
   /** Build plate used for slicing, e.g. "Textured PEI Plate". */
   bedType: string;
-  /** Bambu LAN connection details (owner only; null for others or when not set up). */
+  /** Bambu LAN connection details (for the printer's Maker only; null for others or when not set up). */
   connection: { host: string; serial: string; hasAccessCode: boolean } | null;
 }
 
 export interface ScheduleEntry {
-  /** Which print this is and whose. All null when it's someone else's and the viewer isn't the owner. */
+  /** Which print this is and whose. All null when it's someone else's and the viewer isn't the printer's Maker. */
   jobId: number | null;
   title: string | null;
   userId: number | null;
@@ -215,7 +241,7 @@ export interface PrinterAvailability {
   nextFreeAt: string | null;
   current: (ScheduleEntry & { progress: number }) | null;
   busyUntil: string | null;
-  /** A print the printer reports that isn't an app job (e.g. the owner's own). The title is for the owner only. */
+  /** A print the printer reports that isn't an app job (e.g. the Maker's own). The title is for the Maker only. */
   external: { title: string | null; progress: number | null; endAt: string } | null;
   queue: ScheduleEntry[];
   /** Live status from the printer, when connected. */
@@ -223,11 +249,14 @@ export interface PrinterAvailability {
 }
 
 export interface PrinterWithAvailability extends Printer {
+  maker: MakerInfo;
   availability: PrinterAvailability;
 }
 
 export interface Filament {
   id: number;
+  /** Whose spool it is. It can only be printed on that Maker's printers. */
+  makerId: number;
   material: string;
   brand: string;
   colorName: string;
@@ -250,7 +279,7 @@ export interface Filament {
   density: number;
   diameter: number;
   notes: string;
-  /** Where the owner buys it (owner only). */
+  /** Where its Maker buys it (for them only). */
   shopUrl: string;
   active: boolean;
   /** e.g. "A1 · Slot 2" when this spool is loaded in a connected printer's AMS. */
@@ -591,6 +620,8 @@ export interface Quote {
   cost: CostBreakdown;
   startAt: string | null;
   endAt: string | null;
+  /** How the printer's Maker wants to be paid, or ''. */
+  paymentInfo: string;
   issues: QuoteIssue[];
   canSubmit: boolean;
 }
@@ -615,6 +646,8 @@ export interface Job {
   filename: string;
   format: ModelFormat;
   hasThumbnail: boolean;
+  /** Who prints it. null when that account was deleted. */
+  maker: MakerContact | null;
   printerId: number | null;
   printerName: string | null;
   title: string;
@@ -685,6 +718,4 @@ export interface MeResponse {
   /** Came back from Google with this email, which already has an account: its password connects the two. */
   googleEmail: string | null;
   shopName: string;
-  /** Only when signed in. */
-  settings: PublicSettings | null;
 }

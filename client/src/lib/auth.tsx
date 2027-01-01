@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { api } from '../api.ts';
 import { getLang, t, useLang } from './i18n.tsx';
 import { isLang, type Lang } from '../../../shared/i18n.ts';
-import type { MeResponse, PublicSettings, User } from '../../../shared/types.ts';
+import type { MeResponse, User } from '../../../shared/types.ts';
 
 interface AuthValue {
   me: MeResponse;
@@ -92,8 +92,8 @@ export function useAuth(): AuthValue {
   return ctx;
 }
 
-/** For pages behind sign-in: the user and public settings are guaranteed. */
-export function useSession(): { user: User; settings: PublicSettings; isAdmin: boolean } {
+/** For pages behind sign-in: there's always a user. */
+export function useSession(): { user: User; isMaker: boolean; isSiteOwner: boolean } {
   const { me } = useAuth();
-  return { user: me.user!, settings: me.settings!, isAdmin: me.user?.role === 'admin' };
+  return { user: me.user!, isMaker: me.user?.kind === 'maker', isSiteOwner: me.user?.role === 'admin' };
 }

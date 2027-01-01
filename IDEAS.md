@@ -19,7 +19,7 @@ Today, someone who wants to change a request (colour, copies, a note) has to can
 
 ### Show when the printer needs attention
 
-When the A1 stops for a problem (filament ran out, a clog, a failed first layer), the printer card only shows "Paused". It could say **Needs attention** with the reason, and email the owner.
+When the A1 stops for a problem (filament ran out, a clog, a failed first layer), the printer card only shows "Paused". It could say **Needs attention** with the reason, and email the Maker.
 
 *Notes:* the printer's status includes `print_error` and an `hms` list of error codes.
 
@@ -49,7 +49,7 @@ Drag requests up or down in the Queue to change what prints first.
 
 ### Count own prints' grams automatically
 
-Today the owner types the grams of their own prints (Tridi only knows which spools fed them). The printer keeps the print's file on its SD card, which says the grams per filament, so Tridi could read them itself.
+Today a Maker types the grams of their own prints (Tridi only knows which spools fed them). The printer keeps the print's file on its SD card, which says the grams per filament, so Tridi could read them itself.
 
 *Notes:* the file is reachable over the printer's FTPS (port 990, user `bblp`, the access code), read-only. Not tried on the A1 yet: where the file sits differs between prints sent from Bambu Studio and from the cloud, and it needs the SD card. Test with the real printer first.
 
@@ -76,8 +76,15 @@ Keep the landing page on triditr.com and move the app to app.triditr.com, so sig
 
 *Added 2026-12-28.*
 
+### Live status for every Maker
+
+Only the site owner's printers have live status and automatic tracking, because the server connects to printers over its own network. Another Maker's printer is on another network. A small helper on their own computer, like the one that slices, could send the status in.
+
+*Added 2027-01-01.*
+
 ## Done
 
+- **Makers and Users:** people say at sign-up whether they have a 3D printer or want something printed. Every Maker has their own printers, filament, prices, queue and payments, and sees only the requests sent to them. People pick whose printer to print on. *2027-01-01*
 - **Drafts:** an unsent print is saved automatically and can be continued later. *2026-11-11*
 - **Add spools from the AMS:** when the AMS holds spools that aren't in the inventory, the owner is asked whether to save each one. Bambu spools are recognised by their RFID tag; saved spools stay after they leave the AMS. *2026-11-12*
 - **Follow MakerWorld prints and plates:** when the printer starts a print without a request number while a MakerWorld request waits, the Queue asks whether it's that request. Requests with several plates stay open until the last plate is done. *2026-12-31*

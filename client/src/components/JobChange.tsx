@@ -1,4 +1,4 @@
-// New details for a request: the owner sends another time, filament or price, and the person who
+// New details for a request: the Maker sends another time, filament or price, and the person who
 // sent the print continues with them or cancels. See server/changes.ts.
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, errorMessage } from '../api.ts';
@@ -25,7 +25,7 @@ export function ChangeDetails({ job, change: c, mine }: { job: Job; change: JobC
   return (
     <div className="job-change">
       <div>
-        <b>{mine ? t('The owner sent new details for this print') : t("Waiting for {name}'s answer", { name: job.userName })}</b>
+        <b>{mine ? t('{maker} sent new details for this print', { maker: job.maker?.name ?? t('The Maker') }) : t("Waiting for {name}'s answer", { name: job.userName })}</b>
         <div className="small muted">
           {mine
             ? t('It won’t be printed until you say whether to continue.')

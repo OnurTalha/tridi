@@ -1,5 +1,5 @@
 import { db } from './db.ts';
-import { getSettings } from './settings.ts';
+import { getMakerSettings } from './settings.ts';
 import { isBusy } from './bambu.ts';
 import { liveWithMatches } from './ams.ts';
 import type { PrinterAvailability, ScheduleEntry } from '../shared/types.ts';
@@ -12,7 +12,7 @@ export interface Schedule {
 const iso = (ms: number) => new Date(ms).toISOString();
 
 /**
- * What someone who isn't the owner may see of a printer's timeline: when it's busy and until when,
+ * What someone who isn't the printer's Maker may see of its timeline: when it's busy and until when,
  * but not whose prints those are or what they're called, except their own. Anyone can sign up, so
  * every place a print's name can appear is cleared here, including the printer's own job name.
  */
@@ -29,15 +29,20 @@ export function availabilityFor(userId: number, a: PrinterAvailability): Printer
 }
 
 /**
- * Lays out each printer's timeline: the current print (or the owner's own print the
+ * Lays out each printer's timeline: the current print (or the Maker's own print the
  * printer reports, or a manual "busy until" block), then the queued jobs in submission
  * order, with a changeover gap between prints for clearing the plate.
  * Live printer data (time left, progress) wins over estimates when available.
  */
 export function computeSchedule(now = Date.now()): Schedule {
-  const gapMs = getSettings().changeoverMinutes * 60_000;
-  const printers = db.prepare('SELECT id, status, busy_until FROM printers WHERE active = 1').all() as {
+  const gaps = new Map<number, number>();
+  const gapOf = (makerId: number) => {
+    if (!gaps.has(makerId)) gaps.set(makerId, getMakerSettings(makerId).changeoverMinutes * 60_000);
+    return gaps.get(makerId)!;
+  };
+  const printers = db.prepare('SELECT id, maker_id, status, busy_until FROM printers WHERE active = 1').all() as {
     id: number;
+    maker_id: number;
     status: string;
     busy_until: string | null;
   }[];
@@ -67,6 +72,7 @@ export function computeSchedule(now = Date.now()): Schedule {
   const out: Schedule = { printers: new Map(), jobs: new Map() };
 
   for (const p of printers) {
+    const gapMs = gapOf(p.maker_id);
     const available = p.status !== 'maintenance' && p.status !== 'offline';
     const mine = jobs.filter((j) => j.printer_id === p.id);
     const live = liveWithMatches(p.id);
