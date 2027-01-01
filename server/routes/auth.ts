@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import crypto from 'node:crypto';
+import { Router, type Request, type Response } from 'express';
 import { db } from '../db.ts';
 import {
   currentUser,
@@ -6,11 +7,13 @@ import {
   endSession,
   hashPassword,
   me,
+  readCookie,
   requireUser,
   startSession,
   toUser,
   verifyPassword,
 } from '../auth.ts';
+import { appOrigin, finishGoogle, googleEnabled, localPath, startGoogle, type GoogleAttempt, type GoogleProfile } from '../google.ts';
 import { HttpError, badRequest, bodyOf, conflict, oneOf, str } from '../http.ts';
 import { LANGUAGES, isLang } from '../../shared/i18n.ts';
 import { getSettings, publicSettings } from '../settings.ts';
@@ -62,12 +65,14 @@ function recordSignup(ip: string) {
   else s.count++;
 }
 
-authRouter.get('/me', (_req, res) => {
+authRouter.get('/me', (req, res) => {
   const user = currentUser(res);
   const settings = getSettings();
   const body: MeResponse = {
     user,
     needsSetup: userCount() === 0,
+    google: googleEnabled(),
+    googleEmail: user ? null : (waitingFor(req)?.email ?? null),
     shopName: settings.shopName,
     settings: user ? publicSettings(settings) : null,
   };
@@ -119,8 +124,141 @@ authRouter.post('/login', (req, res) => {
     throw new HttpError(401, 'Email or password is incorrect.');
   }
   failures.delete(ip);
+  const google = waitingFor(req);
+  if (google && google.email === String(row.email).toLowerCase()) setGoogle(Number(row.id), google.sub);
+  stopWaiting(req, res);
   startSession(res, req, Number(row.id));
   res.json({ user: toUser(row) });
+});
+
+// ---------- Google ----------
+
+const TEN_MINUTES = 10 * 60_000;
+const ATTEMPT_COOKIE = 'pd_google';
+const WAITING_COOKIE = 'pd_google_wait';
+
+interface Attempt extends GoogleAttempt {
+  /** Where to go afterwards. */
+  from: string;
+  language: string;
+  /** Set when a signed-in person is connecting Google to this account. */
+  connect: number | null;
+}
+
+const cookie = (req: Request, path: string) => ({ httpOnly: true, sameSite: 'lax' as const, secure: req.secure, path });
+
+const setGoogle = (userId: number, sub: string | null) => db.prepare('UPDATE users SET google_sub = ? WHERE id = ?').run(sub, userId);
+
+/**
+ * People whose Google email already has an account here. Email addresses aren't checked when someone signs
+ * up with a password, so whoever made that account may not own the address: they connect by entering its
+ * password once. Kept in memory for ten minutes.
+ */
+const waiting = new Map<string, { sub: string; email: string; until: number }>();
+
+function waitingFor(req: Request) {
+  const w = waiting.get(readCookie(req, WAITING_COOKIE) ?? '');
+  return w && w.until > Date.now() ? w : null;
+}
+
+function wait(req: Request, res: Response, { sub, email }: GoogleProfile): void {
+  const now = Date.now();
+  for (const [key, w] of waiting) if (w.until < now) waiting.delete(key);
+  const key = crypto.randomBytes(32).toString('base64url');
+  waiting.set(key, { sub, email, until: now + TEN_MINUTES });
+  res.cookie(WAITING_COOKIE, key, { ...cookie(req, '/api/auth'), maxAge: TEN_MINUTES });
+}
+
+function stopWaiting(req: Request, res: Response): void {
+  const key = readCookie(req, WAITING_COOKIE);
+  if (!key) return;
+  waiting.delete(key);
+  res.clearCookie(WAITING_COOKIE, { path: '/api/auth' });
+}
+
+/** Off to Google. ?connect=1 adds Google to the account that's signed in. */
+authRouter.get('/google', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!googleEnabled() || userCount() === 0) return res.redirect('/login?google=off');
+  // Google sends people back to the app's own address, so that's where the cookie has to be.
+  const origin = appOrigin(req);
+  if (new URL(origin).host !== req.get('host') && !req.query.moved) {
+    const q = new URLSearchParams(req.originalUrl.split('?')[1]);
+    q.set('moved', '1');
+    return res.redirect(`${origin}/api/auth/google?${q}`);
+  }
+  const connect = req.query.connect ? (currentUser(res)?.id ?? null) : null;
+  if (req.query.connect && connect === null) return res.redirect('/login');
+  const { url, attempt } = startGoogle(origin);
+  const value: Attempt = { ...attempt, from: localPath(req.query.from), language: isLang(req.query.language) ? req.query.language : '', connect };
+  res.cookie(ATTEMPT_COOKIE, Buffer.from(JSON.stringify(value)).toString('base64url'), { ...cookie(req, '/api/auth/google'), maxAge: TEN_MINUTES });
+  res.redirect(url);
+});
+
+function readAttempt(req: Request): Attempt | null {
+  try {
+    const a = JSON.parse(Buffer.from(readCookie(req, ATTEMPT_COOKIE) ?? '', 'base64url').toString('utf8')) as Attempt;
+    return a.state && a.state === req.query.state ? a : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Back from Google. Always answers with a page of the app; `google` in its address says what to tell the person. */
+authRouter.get('/google/callback', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const attempt = readAttempt(req);
+  res.clearCookie(ATTEMPT_COOKIE, { path: '/api/auth/google' });
+  const user = currentUser(res);
+  const page = attempt?.connect ? '/account' : '/login';
+  const back = (result: string) => res.redirect(`${page}?google=${result}`);
+  if (!googleEnabled()) return back('off');
+  if (req.query.error === 'access_denied') return back('cancelled');
+  if (!attempt || typeof req.query.code !== 'string') return back('failed');
+
+  let profile: GoogleProfile;
+  try {
+    profile = await finishGoogle(appOrigin(req), req.query.code, attempt);
+  } catch (err) {
+    console.warn(`[google] sign-in failed: ${(err as Error).message}`);
+    return back('failed');
+  }
+  const known = db.prepare('SELECT id FROM users WHERE google_sub = ?').get(profile.sub);
+
+  if (attempt.connect) {
+    if (user?.id !== attempt.connect) return back('failed');
+    if (known && Number(known.id) !== user.id) return back('taken');
+    setGoogle(user.id, profile.sub);
+    return back('connected');
+  }
+  if (known) {
+    startSession(res, req, Number(known.id));
+    return res.redirect(localPath(attempt.from));
+  }
+  if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(profile.email)) {
+    wait(req, res, profile);
+    return res.redirect('/login');
+  }
+  const ip = req.ip ?? 'unknown';
+  try {
+    checkSignupRate(ip);
+  } catch {
+    return back('busy');
+  }
+  const r = db
+    .prepare("INSERT INTO users (name, email, password_hash, language, google_sub) VALUES (?, ?, '', ?, ?)")
+    .run(profile.name, profile.email, attempt.language, profile.sub);
+  recordSignup(ip);
+  startSession(res, req, Number(r.lastInsertRowid));
+  res.redirect(localPath(attempt.from));
+});
+
+/** Stop signing in with Google. Needs a password, or the person couldn't get back in. */
+authRouter.delete('/google', requireUser, (_req, res) => {
+  const user = me(res);
+  if (!user.hasPassword) throw conflict('Set a password first, so you can still sign in.');
+  setGoogle(user.id, null);
+  res.json({ ok: true });
 });
 
 authRouter.post('/logout', (req, res) => {
@@ -143,7 +281,8 @@ authRouter.patch('/me', requireUser, (req, res) => {
   }
   if (b.newPassword !== undefined) {
     const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(user.id);
-    if (!row || !verifyPassword(String(b.currentPassword ?? ''), String(row.password_hash))) {
+    // An account made with Google has no password yet, so there's none to ask for.
+    if (!row || (row.password_hash !== '' && !verifyPassword(String(b.currentPassword ?? ''), String(row.password_hash)))) {
       throw badRequest('Your current password is incorrect.');
     }
     db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hashPassword(readPassword(b.newPassword, 'New password')), user.id);

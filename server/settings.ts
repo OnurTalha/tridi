@@ -25,6 +25,8 @@ export const DEFAULT_SETTINGS: Settings = {
   autoTrack: true,
   slicerEnabled: true,
   slicerPath: '',
+  googleClientId: '',
+  googleClientSecret: '',
 };
 
 export function getSettings(): Settings {

@@ -138,6 +138,9 @@ svg { flex: none; }
 .btn-sm { height: 32px; padding: 0 var(--space-3); font-size: var(--type-caption-size); border-radius: var(--radius-sm); }
 .btn-lg { height: 48px; padding: 0 var(--space-5); font-size: var(--type-body-size); }
 .btn-block { width: 100%; }
+/* Google's own colours, as its branding rules ask (docs/DESIGN.md). */
+.btn-google, .btn-google:hover { background: light-dark(#FFFFFF, #131314); border-color: light-dark(#747775, #8E918F); color: light-dark(#1F1F1F, #E3E3E3); }
+.btn-google:hover { background: light-dark(#F2F2F2, #2A2A2C); }
 .btn-primary .spinner { border-color: color-mix(in srgb, var(--on-filament) 35%, transparent); border-top-color: var(--on-filament); }
 
 /* ---------- forms ---------- */
@@ -518,6 +521,8 @@ dialog.modal::backdrop { background: rgb(21 19 15 / 0.5); }
 .auth-card .logo img { height: 32px; }
 .auth-card h1 { font: var(--type-title); letter-spacing: var(--type-title-tracking); text-align: center; }
 .auth-card .lead { text-align: center; color: var(--ink-muted); margin: var(--space-2) 0 var(--space-4); }
+.or { display: flex; align-items: center; gap: var(--space-3); font: var(--type-caption); color: var(--ink-muted); }
+.or::before, .or::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
 .auth-switch { text-align: center; margin-top: var(--space-4); color: var(--ink-muted); }
 
 /* ---------- landing: what visitors see before signing up ---------- */

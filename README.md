@@ -172,6 +172,21 @@ Use **Save & send me a test email** to check it. Each person can turn emails off
 | New request, answer to new details, printer stopped a print, spool below 150 g | owners |
 | New details to accept or not, print started, ready (with how to pay), failed, declined | the requester |
 
+## Sign in with Google
+
+People can sign in and sign up with their Google account, next to email and password. It's off until you connect Tridi to Google, which is free and takes a few minutes. Google only sends people back to an address that starts with `https`, or to `localhost`, so this doesn't work on a plain network address such as `http://192.168.1.20:3000`.
+
+1. In Tridi, open **Settings** and check that the **app address** is the one people use, e.g. `https://print.example.com`. Then find **Sign in with Google** and copy the **redirect address**.
+2. Open [Google Cloud](https://console.cloud.google.com/auth/clients) and create a project if you have none. Google first asks for an app name, a support email and the audience: choose **External**.
+3. Choose **Create client**, type **Web application**, and add the address you copied to **Authorized redirect URIs**.
+4. Copy the **client ID** and **client secret** into Tridi's Settings and save. Google shows the secret only once. The button appears on the sign-in and sign-up pages.
+
+Tridi asks Google only for the person's name, email address and Google account id. The pages load nothing from Google; people only go there when they press the button.
+
+- **New people** get an account with the name and email from Google, and no password. They can set one under *Your account*.
+- **People who already have an account** with the same email enter its password once, and the two are connected. Tridi doesn't check email addresses at sign-up, so this keeps someone from preparing an account with another person's email. They can also connect Google under *Your account*.
+- **If you turn it off**, people without a password can't sign in until you give them one under **Settings → People → Reset password**.
+
 ## Letting others reach it
 
 The server listens on all network interfaces and prints its LAN address at startup.
@@ -191,6 +206,7 @@ server/            Express API (Node 24 runs the TypeScript directly, no build s
   spools.ts        every change to a spool's grams, and its history
   ams.ts           matches AMS trays to inventory spools
   notify.ts        email notifications
+  google.ts        signing in with Google
   jobs-service.ts  request lifecycle (shared by the API and the tracker)
   changes.ts       new details for a request, and the person's answer
   estimate.ts      time, filament and price
@@ -226,7 +242,7 @@ Run `npm run i18n:check` after changing text. It lists anything that still needs
 | `HOST` | `0.0.0.0` | use `127.0.0.1` to keep it local-only |
 | `DATA_DIR` | `./data` | |
 | `MAX_UPLOAD_MB` | `300` | |
-| `TRUST_PROXY` | unset | set when behind a reverse proxy or tunnel |
+| `TRUST_PROXY` | unset | set when behind a reverse proxy or tunnel: how many there are (usually `1`), or their addresses |
 | `SLICER_PATH` | auto-detect | Bambu Studio executable (also settable in Settings) |
 | `SLICER_PROFILES` | auto-detect | Bambu Studio `resources/profiles` folder, if not next to the executable |
 

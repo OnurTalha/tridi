@@ -216,6 +216,12 @@ const migrations: string[] = [
   UPDATE jobs SET plates = quantity * (SELECT json_extract(u.analysis, '$.sliced.plates') FROM uploads u WHERE u.id = jobs.upload_id)
     WHERE upload_id IN (SELECT id FROM uploads WHERE json_extract(analysis, '$.sliced.plates') > 1);
   `,
+  // v10: signing in with Google. google_sub is Google's permanent id for the person; their email can change.
+  // An account made with Google has an empty password_hash until its owner sets a password.
+  `
+  ALTER TABLE users ADD COLUMN google_sub TEXT;
+  CREATE UNIQUE INDEX users_google_sub ON users(google_sub) WHERE google_sub IS NOT NULL;
+  `,
 ];
 
 const { user_version: current } = db.prepare('PRAGMA user_version').get() as { user_version: number };

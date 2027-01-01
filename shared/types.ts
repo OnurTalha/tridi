@@ -12,6 +12,10 @@ export interface User {
   emailNotify: boolean;
   /** App and email language; '' until the person's first visit sets it. */
   language: Lang | '';
+  /** Can sign in with Google. */
+  google: boolean;
+  /** Can sign in with a password. Accounts made with Google start without one. */
+  hasPassword: boolean;
   createdAt: string;
 }
 
@@ -55,6 +59,9 @@ export interface Settings extends PublicSettings {
   slicerEnabled: boolean;
   /** Path to the slicer executable; empty = auto-detect. */
   slicerPath: string;
+  /** From Google's console. Signing in with Google is on when both are set. */
+  googleClientId: string;
+  googleClientSecret: string;
 }
 
 export interface SlicerStatus {
@@ -77,6 +84,7 @@ export interface SlicerWorkerStatus {
 /** What the owner gets from GET /api/settings: secrets masked, plus status info. */
 export interface OwnerSettings extends Settings {
   smtpPassSet: boolean;
+  googleClientSecretSet: boolean;
   emailError: string | null;
   slicer: SlicerStatus;
 }
@@ -672,6 +680,10 @@ export interface JobChange {
 export interface MeResponse {
   user: User | null;
   needsSetup: boolean;
+  /** People can sign in with Google. */
+  google: boolean;
+  /** Came back from Google with this email, which already has an account: its password connects the two. */
+  googleEmail: string | null;
   shopName: string;
   /** Only when signed in. */
   settings: PublicSettings | null;

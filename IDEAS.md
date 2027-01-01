@@ -72,7 +72,7 @@ Multi-colour models are shown in a single colour. Showing each part in the colou
 
 Keep the landing page on triditr.com and move the app to app.triditr.com, so signing in from the landing page takes people there. Worth doing when the landing page grows into a separate site (a blog, a site builder); until then one address does the same job.
 
-*Notes:* needs a DNS record and web server setup, a new app address in Settings so email links are right, and redirects so old links keep working. The session cookie belongs to triditr.com alone, so everyone signs in again once.
+*Notes:* needs a DNS record and web server setup, a new app address in Settings so email links are right, the new redirect address in Google Cloud (Settings → Sign in with Google shows it), and redirects so old links keep working. The session cookie belongs to triditr.com alone, so everyone signs in again once.
 
 *Added 2026-12-28.*
 

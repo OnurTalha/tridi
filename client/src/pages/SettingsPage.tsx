@@ -19,6 +19,7 @@ export function SettingsPage() {
   const worker = useApi<SlicerWorkerStatus | null>('/slicer/worker', { poll: 5_000 });
   const [s, setS] = useState<OwnerSettings | null>(null);
   const [newPass, setNewPass] = useState('');
+  const [newSecret, setNewSecret] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -38,10 +39,11 @@ export function SettingsPage() {
     setSaving(true);
     setError(null);
     try {
-      const { slicer: _s, emailError: _e, smtpPassSet: _p, smtpPass: _pw, ...rest } = s!;
-      const next = await api<OwnerSettings>('/settings', { method: 'PUT', body: { ...rest, ...(newPass ? { smtpPass: newPass } : {}) } });
+      const { slicer: _s, emailError: _e, smtpPassSet: _p, smtpPass: _pw, googleClientSecretSet: _gs, googleClientSecret: _g, ...rest } = s!;
+      const next = await api<OwnerSettings>('/settings', { method: 'PUT', body: { ...rest, ...(newPass ? { smtpPass: newPass } : {}), ...(newSecret ? { googleClientSecret: newSecret } : {}) } });
       setS(next);
       setNewPass('');
+      setNewSecret('');
       await refresh();
       toast(t('Settings saved.'));
       return true;
@@ -68,6 +70,8 @@ export function SettingsPage() {
 
   const origin = s.publicUrl || location.origin;
   const signupLink = `${origin}/register`;
+  const googleAddress = `${origin.replace(/^(https?:\/\/[^/]+).*/i, '$1')}/api/auth/google/callback`;
+  const googleWorksHere = /^(https:\/\/|http:\/\/localhost(:|\/|$))/i.test(origin);
   const localOnly = !s.publicUrl && /^(localhost|127\.|\[::1\])/.test(location.hostname);
 
   // Worked example so the owner can sanity-check their pricing.
@@ -182,6 +186,49 @@ export function SettingsPage() {
               {testing ? <span className="spinner" /> : t('Save & send me a test email')}
             </button>
             {!s.publicUrl && <span className="small muted">{t('Tip: set the app address above so emails contain working links.')}</span>}
+          </div>
+        </section>
+
+        <section className="card stack">
+          <div className="row-between">
+            <h2>{t('Sign in with Google')}</h2>
+            {s.googleClientId && s.googleClientSecretSet ? <Badge tone="done">{t('Set up')}</Badge> : <Badge>{t('Off')}</Badge>}
+          </div>
+          <p className="card-sub">
+            {tr(
+              'Lets people sign in and sign up with their Google account. In <link>Google Cloud</link>, create an OAuth client of the type <b>Web application</b>, add the address below to its <b>authorized redirect URIs</b>, and paste its client ID and secret here.',
+              {},
+              {
+                link: (c) => (
+                  <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noreferrer">
+                    {c}
+                  </a>
+                ),
+              },
+            )}
+          </p>
+          <Field group label={t('Redirect address')}>
+            <div className="input-group">
+              <input type="text" className="mono" readOnly value={googleAddress} aria-label={t('Redirect address')} onFocus={(e) => e.target.select()} />
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  navigator.clipboard?.writeText(googleAddress).then(() => toast(t('Redirect address copied.')), () => toast(googleAddress));
+                }}
+              >
+                {t('Copy')}
+              </button>
+            </div>
+          </Field>
+          {!googleWorksHere && <Notice small>{t('Google only accepts an address that starts with https, or localhost. Set the app address in General first.')}</Notice>}
+          <div className="form-grid">
+            <Field label={t('Client ID')} hint={t("Leave empty to turn this off. People without a password can't sign in until you give them one.")}>
+              <input type="text" className="mono" value={s.googleClientId} onChange={(e) => set('googleClientId', e.target.value.trim())} placeholder="….apps.googleusercontent.com" autoComplete="off" spellCheck={false} />
+            </Field>
+            <Field label={t('Client secret')} hint={s.googleClientSecretSet ? t('Saved. Type a new one to replace it.') : undefined}>
+              <input type="password" value={newSecret} onChange={(e) => setNewSecret(e.target.value)} placeholder={s.googleClientSecretSet ? '••••••••' : ''} autoComplete="new-password" />
+            </Field>
           </div>
         </section>
 
