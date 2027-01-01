@@ -593,13 +593,14 @@ dialog.modal::backdrop { background: rgb(21 19 15 / 0.5); }
 .perks p { color: var(--ink-muted); margin: var(--space-1) 0 0; }
 .landing-end { display: flex; flex-direction: column; align-items: center; gap: var(--space-3); padding: var(--space-7) var(--space-5); text-align: center; }
 .landing-end p { margin: 0 0 var(--space-2); }
-.landing-makers { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-4) var(--space-6); padding: var(--space-6); }
-.landing-makers > div { flex: 1 1 320px; }
-.landing-makers p { margin: var(--space-2) 0 0; }
+.landing-makers { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-5) var(--space-6); padding: var(--space-6); }
+.landing-makers .perks { grid-column: 1 / -1; grid-row: 2; }
+.landing-makers-copy p { margin: var(--space-2) 0 0; }
 .landing-spools { display: flex; justify-content: center; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-2); }
 @media (max-width: 900px) {
   .landing-hero, .steps { grid-template-columns: 1fr; }
   .perks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .landing-makers .perks { grid-template-columns: 1fr; gap: var(--space-5); }
   .landing-stage { margin-bottom: 0; }
   .landing-stage .viewer { height: 380px; }
   .landing-quote { position: relative; left: auto; bottom: auto; width: auto; margin-top: calc(-1 * var(--space-5)); margin-inline: var(--space-3); }
@@ -612,6 +613,9 @@ dialog.modal::backdrop { background: rgb(21 19 15 / 0.5); }
   .landing-stage .viewer { height: 320px; }
   .landing-colours > .small { display: none; }
   .perks { grid-template-columns: 1fr; gap: var(--space-5); }
+  .landing-makers { grid-template-columns: minmax(0, 1fr); padding: var(--space-5); }
+  .landing-makers .perks { grid-row: auto; }
+  .landing-makers .btn { justify-self: start; }
 }
 
 /* ---------- home ---------- */

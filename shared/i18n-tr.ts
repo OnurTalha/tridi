@@ -1278,6 +1278,15 @@ export const TR: Record<string, string> = {
   'e.g. Instagram @ayse.prints': 'ör. Instagram @ayse.prints',
   // landing page
   'Got a 3D printer?': '3D yazıcın mı var?',
-  'Sign up as a Maker. Add your printer and the filament you have, set your own prices, and choose which requests you print.':
-    'Üretici olarak kaydol. Yazıcını ve elindeki filamentleri ekle, fiyatlarını kendin belirle ve hangi istekleri basacağını seç.',
+  'Become a Maker and print for other people on your own terms. You decide which requests you take.':
+    'Üretici ol, başkaları için kendi şartlarınla baskı yap. Hangi istekleri alacağına sen karar verirsin.',
+  'Let your printer pay its way': 'Yazıcın masrafını çıkarsın',
+  "Print for others when you don't need it yourself, and cover your costs or earn on top.":
+    'Sana lazım olmadığında başkaları için bassın; masrafını çıkar ya da üstüne kazan.',
+  'No back and forth': 'Uzun yazışmalar yok',
+  'People choose the model, colour and settings and see your price before a request reaches you.':
+    'İstek sana gelmeden model, renk ve ayarlar seçilmiş, fiyatın görülmüş olur.',
+  'Nothing to keep in your head': 'Aklında tutman gerekmez',
+  "What to print next, who hasn't paid and how much filament is left are all in one place.":
+    'Sırada ne var, kim ödemedi, ne kadar filament kaldı: hepsi tek yerde.',
 };
