@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Badge, LayerProgress, Swatch } from './ui.tsx';
 import { ChangeDetails } from './JobChange.tsx';
-import { LicenceLine, LicenceNotice } from './Licence.tsx';
 import { IconCube, IconLink } from './icons.tsx';
 import { JOB_STATUS, clock, date, duration, grams, money, relative } from '../lib/format.ts';
 import { t, tm, tr } from '../lib/i18n.tsx';
@@ -19,7 +18,6 @@ export function JobCard({ job, showUser, actions, highlight }: { job: Job; showU
   const [thumbFailed, setThumbFailed] = useState(false);
   const st = JOB_STATUS[job.status];
   const s = job.schedule;
-  const open = job.status === 'queued' || job.status === 'printing';
   const progress =
     s && job.status === 'printing'
       ? (s.progress ?? (Date.now() - Date.parse(s.startAt)) / Math.max(1, Date.parse(s.endAt) - Date.parse(s.startAt)))
@@ -124,7 +122,7 @@ export function JobCard({ job, showUser, actions, highlight }: { job: Job; showU
             {tm(job.statusNote)}
           </div>
         )}
-        {!showUser && job.maker && job.maker.id !== job.userId && (open || (job.status === 'completed' && !job.paid)) && (
+        {!showUser && job.maker && job.maker.id !== job.userId && (job.status === 'queued' || job.status === 'printing' || (job.status === 'completed' && !job.paid)) && (
           <MakerReach maker={job.maker} />
         )}
         {job.notes && showUser && <div className="job-note">“{job.notes}”</div>}
@@ -140,7 +138,6 @@ export function JobCard({ job, showUser, actions, highlight }: { job: Job; showU
                   : t('Plates {picked} of {n}', { picked: job.makerworld.plates.join(', '), n: job.makerworld.plateCount })}
               </span>
             )}
-            {job.makerworld.licence !== undefined && <LicenceLine licence={job.makerworld.licence} page={job.makerworld.url} />}
           </div>
         ) : (
           job.sourceUrl && (
@@ -148,10 +145,6 @@ export function JobCard({ job, showUser, actions, highlight }: { job: Job; showU
               <IconLink /> {t('View on {site}', { site: hostOf(job.sourceUrl) })}
             </a>
           )
-        )}
-        {/* For the Maker, while the print can still be declined or paid for. Their own prints cost nobody anything. */}
-        {showUser && job.makerworld?.licence !== undefined && job.price > 0 && job.maker?.id !== job.userId && (open || (job.status === 'completed' && !job.paid)) && (
-          <LicenceNotice licence={job.makerworld.licence} small />
         )}
         {job.change && <ChangeDetails job={job} change={job.change} mine={!showUser} />}
         {actions && <div className="job-actions">{actions}</div>}

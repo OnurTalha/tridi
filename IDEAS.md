@@ -84,7 +84,6 @@ Only the site owner's printers have live status and automatic tracking, because 
 
 ## Done
 
-- **Licence of MakerWorld models:** people see a model's licence after pasting its link, with a warning next to the price when it doesn't allow paid prints without the designer's permission. The Maker sees the same on the request. *2027-01-01*
 - **Makers and Users:** people say at sign-up whether they have a 3D printer or want something printed. Every Maker has their own printers, filament, prices, queue and payments, and sees only the requests sent to them. People pick whose printer to print on. *2027-01-01*
 - **Drafts:** an unsent print is saved automatically and can be continued later. *2026-11-11*
 - **Add spools from the AMS:** when the AMS holds spools that aren't in the inventory, the owner is asked whether to save each one. Bambu spools are recognised by their RFID tag; saved spools stay after they leave the AMS. *2026-11-12*

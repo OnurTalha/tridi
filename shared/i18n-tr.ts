@@ -934,16 +934,6 @@ export const TR: Record<string, string> = {
   'Plates {picked} of {n}': 'Plaka {picked} ({n} plakadan)',
   'Time and filament are <b>MakerWorld’s numbers</b> for each profile. The Maker prints it from MakerWorld.':
     'Süre ve filament, her profil için <b>MakerWorld’ün değerleridir</b>. Üretici onu MakerWorld’den basar.',
-  // the model's licence
-  'Licence: <link>{name}</link>': 'Lisans: <link>{name}</link>',
-  'see MakerWorld': "MakerWorld'e bak",
-  'Prints may be paid for.': 'Ücretli baskı yapılabilir.',
-  'Prints may be paid for, with credit to the designer.': 'Tasarımcının adı belirtilerek ücretli baskı yapılabilir.',
-  'This model’s licence doesn’t allow charging for a print without the designer’s permission. Ask the designer on MakerWorld first.':
-    "Bu modelin lisansı, tasarımcının izni olmadan baskı için para alınmasına izin vermiyor. Önce MakerWorld'de tasarımcıya sor.",
-  'This model’s licence is for non-commercial use only. Ask the designer on MakerWorld before anyone pays for a print.':
-    "Bu modelin lisansı yalnızca ticari olmayan kullanım için. Baskıya para ödenmeden önce MakerWorld'de tasarımcıya sor.",
-  'Check on MakerWorld whether this model’s licence allows paid prints.': "Bu modelin lisansı ücretli baskıya izin veriyor mu, MakerWorld'den kontrol et.",
   'This model has to be bought on MakerWorld before it can be printed.': "Bu modelin basılabilmesi için önce MakerWorld'de satın alınması gerekiyor.",
   Change: 'Değiştir',
   'Use this': 'Bunu kullan',

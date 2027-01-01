@@ -1,7 +1,6 @@
 // Choosing what to print from a MakerWorld model: one of its print profiles, and which of that
 // profile's plates. Used on the New print page after pasting a link, and to change the choice later.
 import { useMemo } from 'react';
-import { LicenceLine, LicenceNotice } from './Licence.tsx';
 import { Badge, Notice, Swatch } from './ui.tsx';
 import { t, tr } from '../lib/i18n.tsx';
 import { duration, grams } from '../lib/format.ts';
@@ -153,10 +152,6 @@ export function MakerWorldPicker({
         </section>
       )}
 
-      <div className="stack">
-        <LicenceLine licence={model.licence} page={model.url} />
-        <LicenceNotice licence={model.licence} />
-      </div>
       {model.needsPurchase && <Notice>{t('This model has to be bought on MakerWorld before it can be printed.')}</Notice>}
       <p className="small muted">
         {tr('Time and filament are <b>MakerWorld’s numbers</b> for each profile. The Maker prints it from MakerWorld.')}

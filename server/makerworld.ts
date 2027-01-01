@@ -1,4 +1,4 @@
-// Print profiles from MakerWorld links. Tridi reads only a model's public details: title, licence,
+// Print profiles from MakerWorld links. Tridi reads only a model's public details: title,
 // pictures, and each profile's plates with MakerWorld's print time and filament, both for the
 // printer it was made for and for the others MakerWorld sliced it for. The files
 // themselves need a MakerWorld login, so the owner opens the profile on MakerWorld (or in
@@ -214,7 +214,6 @@ function normalize(raw: Raw, designId: number): MakerWorldModel {
     imageUrl: link(raw.coverUrl),
     designer: text(obj(raw.designCreator).name, 80),
     needsPurchase: obj(raw.paidSetting).isPaid === true || raw.isPointRedeemable === true,
-    licence: text(raw.license, 120),
     profiles,
     linkedProfileId: null,
   };
@@ -264,7 +263,6 @@ export function makerWorldAnalysis(model: MakerWorldModel, profileId: number, pl
     url: `${model.url}#profileId-${profile.id}`,
     settings: profile.settings,
     needsPurchase: model.needsPurchase,
-    licence: model.licence,
     plateImages: plates.map((p) => p.imageUrl).filter((u): u is string => !!u),
     choices: model.profiles.length > 1 || profile.plates.length > 1,
     versions: profile.versions.map((v) => {

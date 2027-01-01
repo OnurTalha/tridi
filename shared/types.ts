@@ -494,8 +494,6 @@ export interface MakerWorldModel {
   designer: string;
   /** Has to be bought (or redeemed with points) on MakerWorld before it can be printed. */
   needsPurchase: boolean;
-  /** Its licence as MakerWorld writes it (see shared/licence.ts), or '' when it doesn't say. */
-  licence: string;
   profiles: MakerWorldProfile[];
   /** The profile named in the pasted link (#profileId-…), if any. */
   linkedProfileId: number | null;
@@ -515,8 +513,6 @@ export interface MakerWorldPick {
   url: string;
   settings: MakerWorldProfile['settings'];
   needsPurchase: boolean;
-  /** The model's licence. Missing in prints from before it was read. */
-  licence?: string;
   /** Pictures of the picked plates, on MakerWorld. */
   plateImages: string[];
   /** For "Change profile": whether there's anything else to pick. */

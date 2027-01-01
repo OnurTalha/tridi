@@ -15,7 +15,6 @@ import { byMaker } from '../components/MakerPrinters.tsx';
 import { DraftList, announceDraftsChanged, useDrafts } from '../components/DraftList.tsx';
 import { Badge, Empty, ErrorNote, Field, Issues, Loading, Meter, Modal, Segmented, Stepper, Swatch, Switch } from '../components/ui.tsx';
 import { IconCube, IconInfo, IconLink, IconUpload } from '../components/icons.tsx';
-import { LicenceLine, LicenceNotice } from '../components/Licence.tsx';
 import { MakerWorldPicker, findMakerWorldLink, initialChoice, nothingToChoose, type MakerWorldChoice } from '../components/MakerWorldPicker.tsx';
 import { DEFAULT_PRINT_SETTINGS, DRAFT_DAYS, INFILL_OPTIONS, LAYER_HEIGHTS } from '../../../shared/presets.ts';
 import type {
@@ -784,7 +783,6 @@ export function NewPrintPage() {
             onSubmit={submit}
             canSubmitExtra={title.trim().length > 0}
             quantity={quantity}
-            licence={printer?.makerId === user.id ? undefined : mw?.licence}
           />
         </div>
       </div>
@@ -1024,7 +1022,6 @@ function MakerWorldPanel({
             <a href={pick.url} target="_blank" rel="noreferrer" className="small row" style={{ gap: 'var(--space-1)' }}>
               <IconLink /> {t('{model} on MakerWorld', { model: pick.designTitle })}
             </a>
-            {pick.licence !== undefined && <LicenceLine licence={pick.licence} page={pick.url} />}
           </div>
           {pick.choices && (
             <button className="btn btn-sm" onClick={onChange}>
@@ -1231,8 +1228,6 @@ function QuoteSummary(props: {
   onSubmit: () => void;
   canSubmitExtra: boolean;
   quantity: number;
-  /** The model's licence, when it's from MakerWorld and somebody else prints it. */
-  licence?: string;
 }) {
   const { quote: q } = props;
   if (props.error && !q) return <ErrorNote>{props.error}</ErrorNote>;
@@ -1359,7 +1354,6 @@ function QuoteSummary(props: {
       </table>
 
       <Issues issues={q.issues} />
-      {props.licence !== undefined && c.total > 0 && <LicenceNotice licence={props.licence} />}
 
       {props.paymentInfo && (
         <div className="job-note">
