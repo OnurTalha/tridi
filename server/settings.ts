@@ -35,6 +35,7 @@ const DEFAULT_MAKER_SETTINGS: MakerSettings = {
   notifyOwner: true,
   pageOn: false,
   pageAddress: '',
+  pageGuests: true,
 };
 
 type Rows = { key: string; value: string }[];

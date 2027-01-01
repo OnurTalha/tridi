@@ -6,6 +6,7 @@ import {
   endAllSessions,
   endSession,
   hashPassword,
+  isGuest,
   me,
   readCookie,
   requireUser,
@@ -15,7 +16,7 @@ import {
   verifyPassword,
 } from '../auth.ts';
 import { appOrigin, finishGoogle, googleEnabled, localPath, startGoogle, type GoogleAttempt, type GoogleProfile } from '../google.ts';
-import { HttpError, badRequest, bodyOf, conflict, oneOf, str } from '../http.ts';
+import { HttpError, badRequest, bodyOf, conflict, emailOf, oneOf, str } from '../http.ts';
 import { limiter } from '../limit.ts';
 import { RESET_MINUTES, canEmailLinks, notifyPasswordReset } from '../notify.ts';
 import { LANGUAGES, isLang } from '../../shared/i18n.ts';
@@ -27,12 +28,6 @@ const LANGS = LANGUAGES.map((l) => l.value);
 export const authRouter = Router();
 
 const userCount = () => (db.prepare('SELECT COUNT(*) AS c FROM users').get() as { c: number }).c;
-
-function readEmail(v: unknown): string {
-  const email = str(v, 'Email', { max: 200 }).toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+$/.test(email)) throw badRequest('That email address does not look right.');
-  return email;
-}
 
 function readPassword(v: unknown, field = 'Password'): string {
   if (typeof v !== 'string' || v.length < 6) throw badRequest(`${field} must be at least 6 characters.`);
@@ -70,7 +65,7 @@ authRouter.post('/setup', (req, res) => {
   if (userCount() > 0) throw conflict('Setup is already complete.');
   const b = bodyOf(req);
   const name = str(b.name, 'Name', { max: 80 });
-  const email = readEmail(b.email);
+  const email = emailOf(b.email);
   const password = readPassword(b.password);
   const r = db
     .prepare("INSERT INTO users (name, email, password_hash, role, kind, language) VALUES (?, ?, ?, 'admin', 'maker', ?)")
@@ -85,11 +80,16 @@ authRouter.post('/register', (req, res) => {
   signups.check(ip);
   const b = bodyOf(req);
   const name = str(b.name, 'Name', { max: 80 });
-  const email = readEmail(b.email);
+  const email = emailOf(b.email);
   const password = readPassword(b.password);
-  if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) {
-    throw conflict('An account with this email already exists. Try signing in.');
+  const known = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+  if (known && isGuest(known) && canEmailLinks()) {
+    // What they sent is theirs to see, so they first show that the address is.
+    signups.add(ip);
+    emailReset(Number(known.id));
+    throw conflict('You’ve already sent a request with this email. We’ve emailed you a link to set your password.');
   }
+  if (known) throw conflict('An account with this email already exists. Try signing in.');
   const r = db
     .prepare('INSERT INTO users (name, email, password_hash, language, kind) VALUES (?, ?, ?, ?, ?)')
     .run(name, email, hashPassword(password), isLang(b.language) ? b.language : '', readKind(b.kind));
@@ -117,18 +117,22 @@ authRouter.post('/login', (req, res) => {
 
 // ---------- forgotten password ----------
 
+function emailReset(userId: number): void {
+  const key = String(userId);
+  if (resetsPerAccount.full(key)) return;
+  resetsPerAccount.add(key);
+  const token = crypto.randomBytes(32).toString('base64url');
+  db.prepare('INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(sha256(token), userId, Date.now() + RESET_MINUTES * MINUTE);
+  notifyPasswordReset(userId, token);
+}
+
 /** Emails a link for a new password. The answer is the same for an email without an account, so it doesn't tell who has one. */
 authRouter.post('/forgot', (req, res) => {
-  const email = readEmail(bodyOf(req).email);
+  const email = emailOf(bodyOf(req).email);
   if (!canEmailLinks()) throw conflict('This site can’t send that email yet. Ask the site owner for a new password.');
   resetsAsked.take(req.ip ?? 'unknown');
   const row = db.prepare('SELECT id FROM users WHERE email = ?').get(email) as { id: number } | undefined;
-  if (row && !resetsPerAccount.full(String(row.id))) {
-    resetsPerAccount.add(String(row.id));
-    const token = crypto.randomBytes(32).toString('base64url');
-    db.prepare('INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(sha256(token), row.id, Date.now() + RESET_MINUTES * MINUTE);
-    notifyPasswordReset(row.id, token);
-  }
+  if (row) emailReset(row.id);
   res.json({ ok: true });
 });
 
@@ -269,7 +273,14 @@ authRouter.get('/google/callback', async (req, res) => {
     startSession(res, req, Number(known.id));
     return res.redirect(localPath(attempt.from));
   }
-  if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(profile.email)) {
+  const sameEmail = db.prepare('SELECT * FROM users WHERE email = ?').get(profile.email);
+  if (sameEmail && isGuest(sameEmail)) {
+    // A guest's address was confirmed by email, and Google says it's this person's too.
+    setGoogle(Number(sameEmail.id), profile.sub);
+    startSession(res, req, Number(sameEmail.id));
+    return res.redirect(localPath(attempt.from));
+  }
+  if (sameEmail) {
     wait(req, res, profile);
     return res.redirect('/login');
   }
@@ -305,6 +316,7 @@ authRouter.patch('/me', requireUser, (req, res) => {
   }
   if (b.kind !== undefined) {
     const kind = oneOf(b.kind, 'Kind', ['maker', 'user'] as const);
+    if (kind === 'maker' && user.guest) throw conflict('Set a password first, then you can become a Maker.');
     if (kind === 'user' && user.kind === 'maker') {
       // Their printers and spools are kept, in case they come back, but nobody can send them anything.
       const open = db.prepare("SELECT COUNT(*) AS c FROM jobs WHERE maker_id = ? AND status IN ('queued', 'printing')").get(user.id) as { c: number };

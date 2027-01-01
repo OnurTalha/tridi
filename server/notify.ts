@@ -3,7 +3,9 @@
  * broken mail server never blocks a request; the last error is shown in Settings.
  */
 import { createTransport } from 'nodemailer';
+import { isGuest } from './auth.ts';
 import { db } from './db.ts';
+import { CONFIRM_HOURS, guestPath, holdRequest, type PendingRequest } from './guests.ts';
 import { getMakerSettings, getSettings } from './settings.ts';
 import { CURRENCY } from '../shared/presets.ts';
 import { formatDuration, isLang, localeOf, translate, translateMessage, type Lang, type Vars } from '../shared/i18n.ts';
@@ -41,6 +43,8 @@ export const emailConfigured = () => !!getSettings().smtpHost;
  */
 export const canEmailLinks = () => emailConfigured() && !!getSettings().publicUrl;
 
+const howToStop = (lang: Lang) => translate(lang, 'You can turn these emails off on your account page.');
+
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 interface Mail {
@@ -56,6 +60,8 @@ interface Mail {
   button?: { label: string; path: string };
   /** Below the card, in place of how to turn these emails off. */
   footer?: string;
+  /** The recipient, when they have no way to sign in: the button lets them in. */
+  guest?: number | null;
 }
 
 /**
@@ -99,7 +105,7 @@ function render(m: Mail, s: Settings): { html: string; text: string } {
     ${m.note ? `<div style="background:${c.sunken};border-radius:10px;padding:12px;margin-top:12px;font-size:14px;line-height:20px;white-space:pre-wrap">${esc(m.note)}</div>` : ''}
     ${url ? `<a href="${esc(url)}" style="display:inline-block;margin-top:16px;background:${c.filament};color:${c.onFilament};text-decoration:none;padding:10px 16px;border-radius:10px;font-size:14px;line-height:20px;font-weight:600">${esc(m.button!.label)}</a>` : ''}
   </div>
-  <p style="font-size:13px;line-height:18px;color:${c.inkMuted};margin:16px 0 0">${esc(m.footer ?? translate(m.lang, 'You can turn these emails off on your account page.'))}</p>
+  <p style="font-size:13px;line-height:18px;color:${c.inkMuted};margin:16px 0 0">${esc(m.footer ?? howToStop(m.lang))}</p>
 </div></body></html>`;
   const text = [
     m.heading,
@@ -113,11 +119,20 @@ function render(m: Mail, s: Settings): { html: string; text: string } {
   return { html, text };
 }
 
+function letGuestIn(m: Mail, userId: number): Mail {
+  const warning = translate(m.lang, 'The button opens your requests without a password, so keep this email to yourself.');
+  return {
+    ...m,
+    button: m.button && { ...m.button, path: guestPath(userId, m.button.path) },
+    footer: `${m.footer ?? howToStop(m.lang)} ${warning}`,
+  };
+}
+
 export async function sendMail(m: Mail): Promise<void> {
   const s = getSettings();
   const t = transportFor(s);
   if (!t) throw new Error('Email is not set up yet.');
-  const { html, text } = render(m, s);
+  const { html, text } = render(m.guest && s.publicUrl ? letGuestIn(m, m.guest) : m, s);
   const from = s.smtpFrom || (s.smtpUser.includes('@') ? `${s.shopName} <${s.smtpUser}>` : s.smtpUser);
   try {
     await t.sendMail({ from, to: m.to, subject: m.subject, text, html });
@@ -139,19 +154,22 @@ interface Recipient {
   email: string;
   name: string;
   lang: Lang;
+  guest: number | null;
 }
 
 const toRecipient = (r: { email: string; name: string; language: string }): Recipient => ({
   email: r.email,
   name: r.name,
   lang: isLang(r.language) ? r.language : 'en',
+  guest: null,
 });
+const to = (r: Recipient) => ({ to: r.email, lang: r.lang, guest: r.guest });
 
 function requester(job: Job): Recipient | null {
-  const r = db.prepare('SELECT email, name, email_notify, language FROM users WHERE id = ?').get(job.userId) as
+  const r = db.prepare('SELECT email, name, email_notify, language, password_hash, google_sub FROM users WHERE id = ?').get(job.userId) as
     | { email: string; name: string; email_notify: number; language: string }
     | undefined;
-  return r && r.email_notify === 1 ? toRecipient(r) : null;
+  return r && r.email_notify === 1 ? { ...toRecipient(r), guest: isGuest(r) ? job.userId : null } : null;
 }
 
 /** The Maker, unless they turned these emails off. */
@@ -216,6 +234,27 @@ export function notifyPasswordReset(userId: number, token: string): void {
   });
 }
 
+/** Asks someone without an account whether this email address is theirs. Throws when it couldn't be sent. */
+export async function askToConfirm(p: PendingRequest): Promise<void> {
+  const lang = isLang(p.language) ? p.language : 'en';
+  const { tx, money } = forLang(lang);
+  // Anyone can enter anyone's address, so nothing they typed themselves is in here.
+  const v = { title: p.shown.title, maker: p.shown.maker, hours: CONFIRM_HOURS };
+  await sendMail({
+    to: p.email,
+    lang,
+    subject: tx('Confirm your print request: {title}', v),
+    heading: tx('Confirm your request'),
+    lines: [tx('Open this link to send “{title}” to {maker}. It works for {hours} hours.', v)],
+    facts: [
+      [tx('Copies'), String(p.shown.quantity)],
+      [tx('Price'), money(p.shown.total)],
+    ],
+    button: { label: tx('Check and send'), path: holdRequest(p) },
+    footer: tx('Someone entered this email address on {maker}’s page. If it wasn’t you, you can ignore this email: nothing is sent.', v),
+  });
+}
+
 // ---------- events ----------
 
 export function notifyRequested(job: Job): void {
@@ -247,8 +286,7 @@ export function notifyAccepted(job: Job): void {
   const { tx, money, when } = forLang(r.lang);
   const v = { maker: nameOf(job, r.lang), title: job.title };
   fireAndForget({
-    to: r.email,
-    lang: r.lang,
+    ...to(r),
     subject: tx('{maker} accepted your print: {title}', v),
     heading: tx('{maker} accepted your print', v),
     lines: [tx('“{title}” is in the queue. You’ll get an email when it starts.', v)],
@@ -307,8 +345,7 @@ export function notifyMessage(job: Job, fromMaker: boolean, text: string): boole
   const { tx } = forLang(r.lang);
   const v = { name: fromMaker ? nameOf(job, r.lang) : job.userName, title: job.title };
   fireAndForget({
-    to: r.email,
-    lang: r.lang,
+    ...to(r),
     subject: tx('{name} wrote about “{title}”', v),
     heading: tx('{name} sent you a message', v),
     lines: [tx('About “{title}”:', v)],
@@ -333,8 +370,7 @@ export function notifyChange(job: Job, onFail: () => void): boolean {
   if (!r || !c || !emailConfigured()) return false;
   const { tx, money, hm, when } = forLang(r.lang);
   sendMail({
-    to: r.email,
-    lang: r.lang,
+    ...to(r),
     subject: tx('New details for your print: {title}', { title: job.title }),
     heading: tx('Hi {name}, your print has new details', { name: first(r.name) }),
     lines: [
@@ -361,8 +397,7 @@ export function notifyChangeWithdrawn(job: Job): void {
   if (!r) return;
   const { tx, money, hm } = forLang(r.lang);
   fireAndForget({
-    to: r.email,
-    lang: r.lang,
+    ...to(r),
     subject: tx('Your print goes on as agreed: {title}', { title: job.title }),
     heading: tx('Your print goes on as agreed'),
     lines: [tx('{maker} took back the new details for “{title}”. You don’t need to do anything.', { maker: nameOf(job, r.lang), title: job.title })],
@@ -403,8 +438,7 @@ export function notifyStarted(job: Job, readyAt: string | null): void {
   if (!r) return;
   const { tx, when } = forLang(r.lang);
   fireAndForget({
-    to: r.email,
-    lang: r.lang,
+    ...to(r),
     subject: tx('Your print has started: {title}', { title: job.title }),
     heading: tx('Hi {name}, your print has started', { name: first(r.name) }),
     lines: [tx('“{title}” is now printing on {printer}.', { title: job.title, printer: job.printerName ?? tx('the printer') })],
@@ -422,8 +456,7 @@ export function notifyCompleted(job: Job): void {
   const { paymentInfo = '', contact = '' } = job.maker ?? {};
   const { tx, note, money } = forLang(r.lang);
   fireAndForget({
-    to: r.email,
-    lang: r.lang,
+    ...to(r),
     subject: tx('Your print is ready: {title}', { title: job.title }),
     heading: tx('Your print is ready'),
     lines: [tx('“{title}” has finished printing.', { title: job.title }), ...(job.statusNote ? [note(job.statusNote)] : [])],
@@ -441,8 +474,7 @@ export function notifyFailed(job: Job, byPrinter: boolean): void {
   if (r) {
     const { tx, note } = forLang(r.lang);
     fireAndForget({
-      to: r.email,
-      lang: r.lang,
+      ...to(r),
       subject: tx("Your print didn't work out: {title}", { title: job.title }),
       heading: tx('Your print failed'),
       lines: [tx("Sorry, “{title}” didn't finish. {maker} can put it back in the queue.", { title: job.title, maker: nameOf(job, r.lang) })],
@@ -479,8 +511,7 @@ export function notifyRejected(job: Job): void {
   if (!r) return;
   const { tx } = forLang(r.lang);
   fireAndForget({
-    to: r.email,
-    lang: r.lang,
+    ...to(r),
     subject: tx('Print request declined: {title}', { title: job.title }),
     heading: tx('Your print request was declined'),
     lines: [tx("{maker} couldn't take on “{title}”.", { maker: nameOf(job, r.lang), title: job.title })],

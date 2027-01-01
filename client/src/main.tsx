@@ -16,6 +16,7 @@ import { FilamentsPage } from './pages/FilamentsPage.tsx';
 import { QueuePage } from './pages/QueuePage.tsx';
 import { SettingsPage } from './pages/SettingsPage.tsx';
 import { AccountPage } from './pages/AccountPage.tsx';
+import { GuestPage } from './pages/GuestPage.tsx';
 import { MakerPage } from './pages/MakerPage.tsx';
 import { ForgotPage, ResetPage } from './pages/PasswordPages.tsx';
 import './styles/fonts.css';
@@ -27,6 +28,7 @@ const open = (
   <>
     <Route path="/m/:address" element={<MakerPage />} />
     <Route path="/reset" element={<ResetPage />} />
+    <Route path="/request" element={<GuestPage />} />
   </>
 );
 

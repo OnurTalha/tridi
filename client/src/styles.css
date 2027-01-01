@@ -445,6 +445,7 @@ select.btn-sm { height: 32px; padding: 0 var(--space-2); font: var(--type-captio
 .cost-table td:last-child { text-align: right; padding-left: var(--space-3); white-space: nowrap; font-family: var(--font-mono); font-weight: 500; font-variant-numeric: tabular-nums; }
 .cost-table tr.total td { border-bottom: 0; padding-top: var(--space-3); font-weight: 600; vertical-align: bottom; }
 .cost-table tr.total td:last-child { font: var(--type-figure-lg); letter-spacing: var(--type-figure-lg-tracking); font-variant-numeric: tabular-nums; }
+.cost-table td.guest-name:last-child { white-space: normal; overflow-wrap: anywhere; font-family: inherit; }
 .cost-table .sub td { color: var(--ink-muted); font-size: var(--type-caption-size); }
 /* Notes: errors in failed; warnings neutral with a warning icon; info muted. */
 .issues { display: flex; flex-direction: column; gap: var(--space-2); list-style: none; padding: 0; margin: 0; }

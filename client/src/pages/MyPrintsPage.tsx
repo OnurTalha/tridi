@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { api, errorMessage } from '../api.ts';
+import { useSession } from '../lib/auth.tsx';
 import { useApi, useTick } from '../lib/useApi.ts';
 import { useToast } from '../lib/toast.tsx';
 import { money } from '../lib/format.ts';
@@ -10,7 +11,7 @@ import { MessagesButton, useMessages } from '../components/Messages.tsx';
 import { DraftList, useDrafts } from '../components/DraftList.tsx';
 import { DRAFT_DAYS } from '../../../shared/presets.ts';
 import { Empty, Loading } from '../components/ui.tsx';
-import { IconAgain, IconCheck, IconDownload, IconDraft, IconPlus } from '../components/icons.tsx';
+import { IconAgain, IconCheck, IconDownload, IconDraft, IconInfo, IconPlus } from '../components/icons.tsx';
 import type { Job, MakerContact } from '../../../shared/types.ts';
 
 /** What's still to pay, per Maker. Your own prints on your own printers don't count. */
@@ -26,6 +27,7 @@ function owedPerMaker(jobs: Job[]): { maker: MakerContact; amount: number }[] {
 }
 
 export function MyPrintsPage() {
+  const { user } = useSession();
   const toast = useToast();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -99,6 +101,19 @@ export function MyPrintsPage() {
           <IconPlus /> {t('New print')}
         </Link>
       </div>
+
+      {user.guest && (
+        <div className="banner">
+          <IconInfo />
+          <div className="grow">
+            <strong>{t('The links in your emails bring you back here')}</strong>
+            <span className="small muted">{t('Set a password to sign in any time, also without them.')}</span>
+          </div>
+          <Link to="/account#password" className="btn btn-sm">
+            {t('Set a password')}
+          </Link>
+        </div>
+      )}
 
       {owed.map(({ maker, amount }) => (
         <div className="banner banner-owes" key={maker.id}>

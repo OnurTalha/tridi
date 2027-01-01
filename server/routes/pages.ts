@@ -1,14 +1,19 @@
 /** What a Maker's own page asks for. Nobody has to be signed in here, so what it can cost is limited. */
 import { Router, type Request } from 'express';
-import { badRequest, bodyOf, notFound, num, str, type Body } from '../http.ts';
+import { isGuest } from '../auth.ts';
+import { db } from '../db.ts';
+import { HttpError, badRequest, bodyOf, conflict, emailOf, notFound, num, optStr, str, type Body } from '../http.ts';
 import { limiter } from '../limit.ts';
-import { getFilament, listFilaments, listPrinters, printerInService } from '../repo.ts';
+import { askToConfirm } from '../notify.ts';
+import { getFilament, getMaker, listFilaments, listPrinters, printerInService } from '../repo.ts';
 import { computeSchedule } from '../schedule.ts';
 import { computeQuote } from '../estimate.ts';
 import { getMakerSettings } from '../settings.ts';
 import { getMakerWorldModel, isCached, makerWorldAnalysis, parseMakerWorldLink } from '../makerworld.ts';
-import { makerAt, makerPage } from '../pages.ts';
+import { makerAt, makerPage, takesGuests } from '../pages.ts';
 import { modelFor } from './makerworld.ts';
+import { isLang } from '../../shared/i18n.ts';
+import { picksQuery } from '../../shared/picks.ts';
 import { autoPickFilaments } from '../../shared/pick-filaments.ts';
 import { DEFAULT_PRINT_SETTINGS } from '../../shared/presets.ts';
 import type { MakerPage, MakerWorldModel, PageQuote } from '../../shared/types.ts';
@@ -50,15 +55,14 @@ pagesRouter.get('/:address/model', async (req, res) => {
   res.json(modelFor(await model(req, req.query.link), listPrinters(makerId)));
 });
 
-/** The price of a MakerWorld model on one of this Maker's printers. Nothing is saved. */
-pagesRouter.post('/:address/quote', async (req, res) => {
-  const makerId = pageMaker(req);
-  const b = bodyOf(req);
+/** A MakerWorld model on one of this Maker's printers, with its price. Nothing is saved. */
+async function priced(req: Request, makerId: number, b: Body) {
   const printer = printerInService(num(b.printerId, 'Printer', { int: true }), makerId);
   if (!printer) throw badRequest('Please choose a printer.');
   const quantity = num(b.quantity ?? 1, 'Quantity', { min: 1, max: 50, int: true });
   const plates = Array.isArray(b.plates) ? b.plates.map(Number) : [];
-  const { analysis } = makerWorldAnalysis(await model(req, b.link), num(b.profileId, 'Profile', { int: true }), plates);
+  const found = await model(req, b.link);
+  const { analysis, image } = makerWorldAnalysis(found, num(b.profileId, 'Profile', { int: true }), plates);
 
   let pick: (slot: number) => number | null;
   if (Array.isArray(b.filaments)) {
@@ -86,8 +90,13 @@ pagesRouter.post('/:address/quote', async (req, res) => {
     slicing: { status: 'none', message: null },
     layers: null,
   });
-  res.json({
-    slots: analysis.slots,
+  return {
+    model: found,
+    analysis,
+    image,
+    printer,
+    quantity,
+    slotFilaments,
     filaments: analysis.slots.map(({ slot }) => ({ slot, filamentId: slotFilaments.get(slot)?.id ?? null })),
     quote: {
       ...quote,
@@ -95,5 +104,80 @@ pagesRouter.post('/:address/quote', async (req, res) => {
       // How much is left on a spool is the Maker's business too.
       issues: quote.issues.map((i) => ({ ...i, message: i.message.replace(/^Not enough (.+): this needs .*$/, 'There isn’t enough $1 left for this.') })),
     },
-  } satisfies PageQuote);
+  };
+}
+
+pagesRouter.post('/:address/quote', async (req, res) => {
+  const { analysis, filaments, quote } = await priced(req, pageMaker(req), bodyOf(req));
+  res.json({ slots: analysis.slots, filaments, quote } satisfies PageQuote);
+});
+
+// ---------- sending a request without an account ----------
+
+// Every request starts with an email to an address that isn't confirmed yet, so nobody should be able to
+// fill someone's inbox, or use up the site's mailbox.
+const HOUR = 60 * 60_000;
+const triesPerVisitor = limiter(30, HOUR, 'Too many attempts. Please wait a few minutes and try again.');
+const heldPerVisitor = limiter(10, HOUR, 'That’s a lot of requests in a short time. Wait an hour, or create an account to go on.');
+const heldPerEmail = limiter(5, HOUR, 'That’s a lot of requests in a short time. Wait an hour, or create an account to go on.');
+const heldTogether = limiter(60, HOUR, 'A lot of requests are coming in right now. Try again in an hour, or create an account to go on.');
+
+/** Keeps a request and emails its sender a link to confirm it. The Maker doesn't hear about it before that. */
+pagesRouter.post('/:address/request', async (req, res) => {
+  const makerId = pageMaker(req);
+  if (!takesGuests(makerId)) throw conflict('You need an account to send a request here.');
+  const ip = req.ip ?? 'unknown';
+  triesPerVisitor.take(ip);
+  const b = bodyOf(req);
+  const name = str(b.name, 'Name', { max: 80 });
+  const email = emailOf(b.email);
+  const notes = optStr(b.notes, 'Notes', 2000);
+  const known = db.prepare('SELECT password_hash, google_sub FROM users WHERE email = ?').get(email);
+  if (known && !isGuest(known)) throw conflict('This email already has an account here. Sign in to send your request.');
+
+  const p = await priced(req, makerId, b);
+  const { cost, canSubmit, issues } = p.quote;
+  if (!canSubmit) throw badRequest(issues.find((i) => i.level === 'error')!.message);
+  if (Math.abs(num(b.expectedTotal, 'Price') - cost.total) > 0.005) {
+    throw conflict('The price changed while you were looking. Please check the new total and confirm again.');
+  }
+  for (const [limit, key] of [[heldTogether, 'all'], [heldPerVisitor, ip], [heldPerEmail, email]] as const) limit.check(key);
+  heldTogether.add('all');
+  heldPerVisitor.add(ip);
+  heldPerEmail.add(email);
+
+  const pick = p.analysis.makerworld!;
+  try {
+    await askToConfirm({
+      email,
+      name,
+      language: isLang(b.language) ? b.language : '',
+      shown: {
+        name,
+        notes,
+        title: p.model.title,
+        imageUrl: p.image ?? p.model.imageUrl,
+        maker: getMaker(makerId)!.name,
+        printer: p.printer.name,
+        colours: [...p.slotFilaments.values()].map((f) => ({ material: f!.material, colorName: f!.colorName, colorHex: f!.colorHex })),
+        quantity: p.quantity,
+        total: cost.total,
+      },
+      picks: picksQuery({
+        link: p.model.url,
+        profileId: pick.profileId,
+        plates: pick.plates,
+        printerId: p.printer.id,
+        spools: Object.fromEntries(p.filaments.map((f) => [f.slot, f.filamentId])),
+        quantity: p.quantity,
+      }),
+      analysis: p.analysis,
+      image: p.image,
+      send: { title: p.model.title.slice(0, 120), notes, printerId: p.printer.id, quantity: p.quantity, filaments: p.filaments, expectedTotal: cost.total },
+    });
+  } catch (err) {
+    console.warn(`[email] confirming a request failed: ${(err as Error).message}`);
+    throw new HttpError(424, 'We couldn’t email that address. Check it and try again, or create an account instead.');
+  }
+  res.status(202).json({ ok: true });
 });

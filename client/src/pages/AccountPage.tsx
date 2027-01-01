@@ -75,8 +75,8 @@ export function AccountPage() {
               <input type="password" value={currentPassword} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" />
             </Field>
           )}
-          <Field label={t('New password')} hint={user.hasPassword ? t('Leave empty to keep it.') : t('Set one to also sign in with your email.')}>
-            <input type="password" value={newPassword} onChange={(e) => setNew(e.target.value)} autoComplete="new-password" minLength={6} />
+          <Field label={t('New password')} hint={user.hasPassword ? t('Leave empty to keep it.') : user.guest ? t('Set one to sign in with your email any time. The links in your emails stop signing you in then.') : t('Set one to also sign in with your email.')}>
+            <input type="password" value={newPassword} onChange={(e) => setNew(e.target.value)} autoComplete="new-password" minLength={6} autoFocus={location.hash === '#password'} />
           </Field>
         </div>
         {error && <ErrorNote>{error}</ErrorNote>}

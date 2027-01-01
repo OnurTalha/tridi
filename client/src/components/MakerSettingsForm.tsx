@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, errorMessage } from '../api.ts';
-import { useSession } from '../lib/auth.tsx';
+import { useAuth, useSession } from '../lib/auth.tsx';
 import { useApi } from '../lib/useApi.ts';
 import { useToast } from '../lib/toast.tsx';
 import { firstName, money } from '../lib/format.ts';
@@ -13,6 +13,7 @@ import type { MakerSettings } from '../../../shared/types.ts';
 
 /** A Maker's own settings: what others see of them, their prices and their timing. */
 export function MakerSettingsForm() {
+  const { me } = useAuth();
   const { user } = useSession();
   const toast = useToast();
   const loaded = useApi<MakerSettings>('/maker');
@@ -84,9 +85,16 @@ export function MakerSettingsForm() {
       <section className="card stack" id="page">
         <h2>{t('Your own page')}</h2>
         <p className="card-sub">
-          {t('One link to share on Instagram or WhatsApp. People paste a MakerWorld link there and see your price, and only need an account to send you the request.')}
+          {t('One link to share on Instagram or WhatsApp. People paste a MakerWorld link there, see your price and send you a request.')}
         </p>
         <Switch checked={s.pageOn} onChange={(v) => set('pageOn', v)} label={t('Anyone with the link can open my page')} />
+        {/* Without email there's no way to check their address, so they need an account anyway. */}
+        {s.pageOn && me.passwordReset && (
+          <div className="stack" style={{ gap: 'var(--space-1)' }}>
+            <Switch checked={s.pageGuests} onChange={(v) => set('pageGuests', v)} label={t('People can send a request without an account')} />
+            <p className="small muted">{t('They confirm their email address first, so you don’t get requests from made-up ones.')}</p>
+          </div>
+        )}
         {(s.pageOn || s.pageAddress) && (
           <Field
             label={t('Address')}

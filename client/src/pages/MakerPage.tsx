@@ -1,6 +1,7 @@
 // A Maker's own page (/m/<address>), for anyone with the link: what they print with, and what a
-// MakerWorld model costs there. An account is only needed to send the request. What's picked stays in
-// the page's address, so it survives a reload and goes along to New print (lib/picks.ts).
+// MakerWorld model costs there. Requests can be sent without an account too (components/GuestRequest.tsx).
+// What's picked stays in the page's address, so it survives a reload and goes along to New print
+// (shared/picks.ts).
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { api, errorMessage } from '../api.ts';
@@ -11,10 +12,11 @@ import { ThemeToggle } from '../components/ThemeToggle.tsx';
 import { Empty, ErrorNote, Loading, Notice, Stepper, Swatch } from '../components/ui.tsx';
 import { IconInfo, IconLink } from '../components/icons.tsx';
 import { MakerWorldPicker, initialChoice, nothingToChoose, type MakerWorldChoice } from '../components/MakerWorldPicker.tsx';
+import { GuestRequest } from '../components/GuestRequest.tsx';
 import { LinkCard, PrinterOption, QuoteDetails, SpoolPicker, spoolHint, useMakerWorldModel } from '../components/PrintParts.tsx';
 import { availabilityText } from '../components/PrinterCard.tsx';
 import { money } from '../lib/format.ts';
-import { picksQuery, readPicks, type Picks } from '../lib/picks.ts';
+import { picksQuery, readPicks, type Picks } from '../../../shared/picks.ts';
 import { LanguageSwitch, t, tr } from '../lib/i18n.tsx';
 import { APP_NAME } from '../../../shared/presets.ts';
 import type { MakerPage as Page, MakerWorldModel, PagePrinter, PageQuote, PageQuoteRequest } from '../../../shared/types.ts';
@@ -66,7 +68,13 @@ export function MakerPage() {
           <div className="page-header">
             <div>
               <h1>{t('3D prints by {name}', { name: d.maker.name })}</h1>
-              {!picks && <p>{t('Paste a MakerWorld link and see the price. You only need an account to send the request.')}</p>}
+              {!picks && (
+                <p>
+                  {d.guests
+                    ? t('Paste a MakerWorld link, see the price and send your request. You don’t need an account.')
+                    : t('Paste a MakerWorld link and see the price. You only need an account to send the request.')}
+                </p>
+              )}
             </div>
             {picks && (
               <button className="btn" onClick={() => setParams({})}>
@@ -213,6 +221,7 @@ function Configure({ page, model, picks, onPick }: { page: Page; model: MakerWor
   const [quoted, setQuoted] = useState<PageQuote | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
   const printer = page.printers.find((p) => p.id === picks.printerId) ?? bestPrinter(page.printers, quoted?.slots.length ?? 1);
 
   const body = useMemo<PageQuoteRequest>(
@@ -252,6 +261,14 @@ function Configure({ page, model, picks, onPick }: { page: Page; model: MakerWor
   const slots = quoted?.slots ?? [];
   const next = `/new?${picksQuery({ link: model.url, ...choice, printerId: printer.id, spools, quantity })}`;
   const ready = !!quoted && !loading && !error && choice.plates.length > 0;
+  const signIn = {
+    link: (c: ReactNode) => (
+      <Link to="/login" state={{ from: next }}>
+        {c}
+      </Link>
+    ),
+  };
+  const canSend = ready && quoted.quote.canSubmit;
   const stock = page.spools.some((s) => s.loaded);
 
   return (
@@ -344,35 +361,46 @@ function Configure({ page, model, picks, onPick }: { page: Page; model: MakerWor
         ) : (
           <section className="card summary stack-lg" style={{ opacity: loading ? 0.7 : 1, transition: 'opacity .15s' }}>
             <QuoteDetails quote={quoted.quote} spools={page.spools} quantity={quantity} />
-            {ready && quoted.quote.canSubmit ? (
-              me.user ? (
-                <Link to={next} className="btn btn-primary btn-lg btn-block">
-                  {t('Continue')}
-                </Link>
-              ) : (
-                <Link to="/register?as=user" state={{ from: next }} className="btn btn-primary btn-lg btn-block">
-                  {t('Sign up to send it')}
-                </Link>
-              )
-            ) : (
-              <button className="btn btn-primary btn-lg btn-block" disabled>
-                {me.user ? t('Continue') : t('Sign up to send it')}
+            {me.user ? (
+              <SendButton to={next} enabled={canSend}>
+                {t('Continue')}
+              </SendButton>
+            ) : page.guests ? (
+              <button className="btn btn-primary btn-lg btn-block" onClick={() => setSending(true)} disabled={!canSend}>
+                {t('Send print request')}
               </button>
+            ) : (
+              <SendButton to="/register?as=user" from={next} enabled={canSend}>
+                {t('Sign up to send it')}
+              </SendButton>
             )}
             <p className="small muted" style={{ textAlign: 'center', margin: 0 }}>
               {me.user
                 ? t('You check everything once more before you send it.')
-                : tr('Free, and what you picked is kept. Already have an account? <link>Sign in</link>', {}, {
-                    link: (c) => (
-                      <Link to="/login" state={{ from: next }}>
-                        {c}
-                      </Link>
-                    ),
-                  })}
+                : page.guests
+                  ? tr('You don’t need an account. Already have one? <link>Sign in</link>', {}, signIn)
+                  : tr('Free, and what you picked is kept. Already have an account? <link>Sign in</link>', {}, signIn)}
             </p>
+            {sending && <GuestRequest page={page} body={{ ...body, filaments: quoted.filaments }} total={quoted.quote.cost.total} next={next} onClose={() => setSending(false)} />}
           </section>
         )}
       </div>
     </div>
+  );
+}
+
+/** The link that goes on to another page with what's picked, or a button that can't be pressed yet. */
+function SendButton({ to, from, enabled, children }: { to: string; from?: string; enabled: boolean; children: ReactNode }) {
+  if (enabled) {
+    return (
+      <Link to={to} state={from && { from }} className="btn btn-primary btn-lg btn-block">
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <button className="btn btn-primary btn-lg btn-block" disabled>
+      {children}
+    </button>
   );
 }

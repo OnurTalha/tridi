@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { db } from '../db.ts';
-import { endAllSessions, hashPassword, me, requireAdmin, toUser } from '../auth.ts';
+import { endAllSessions, hashPassword, isGuest, me, requireAdmin, toUser } from '../auth.ts';
 import { badRequest, bodyOf, bool, conflict, idParam, notFound, num, oneOf, optStr, str } from '../http.ts';
 import { getSettings, saveSettings } from '../settings.ts';
 import { languageOf, lastEmailError, sendMail, testMail } from '../notify.ts';
@@ -81,6 +81,7 @@ usersRouter.patch('/:id', requireAdmin, (req, res) => {
   if (b.name !== undefined) db.prepare('UPDATE users SET name = ? WHERE id = ?').run(str(b.name, 'Name', { max: 80 }), id);
   if (b.role !== undefined) {
     const role = oneOf(b.role, 'Role', ['admin', 'user'] as const);
+    if (role === 'admin' && isGuest(target)) throw conflict('Guests can’t be site owners. They need a password first.');
     if (role === 'user' && target.role === 'admin') {
       const admins = db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'admin'").get() as { c: number };
       if (admins.c <= 1) throw conflict('There must be at least one site owner.');

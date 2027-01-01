@@ -8,7 +8,7 @@ import { conflict } from './http.ts';
 import { getMaker, listFilaments, listPrinters } from './repo.ts';
 import { computeSchedule } from './schedule.ts';
 import { getMakerSettings, getSettings } from './settings.ts';
-import { languageOf } from './notify.ts';
+import { canEmailLinks, languageOf } from './notify.ts';
 import { toPageAddress } from '../shared/page-address.ts';
 import { translate } from '../shared/i18n.ts';
 import type { MakerPage } from '../shared/types.ts';
@@ -22,6 +22,9 @@ export function makerAt(address: string): number | null {
   if (id === null || !getMakerSettings(id).pageOn) return null;
   return db.prepare("SELECT 1 FROM users WHERE id = ? AND kind = 'maker'").get(id) ? id : null;
 }
+
+/** Whether people can send this Maker a request without an account. Their email address has to be checked, so that needs email. */
+export const takesGuests = (makerId: number) => getMakerSettings(makerId).pageGuests && canEmailLinks();
 
 /** The address to save: what the Maker typed, or one made from their name when they left it empty. */
 export function pageAddressFor(makerId: number, typed: string): string {
@@ -67,6 +70,7 @@ export function makerPage(makerId: number, address: string): MakerPage {
       loaded: f.loadedIn !== null,
       inStock: f.available > 0,
     })),
+    guests: takesGuests(makerId),
   };
 }
 
@@ -86,7 +90,12 @@ export function withPageInfo(html: string, address: string): string {
     ['og:type', 'website'],
     ['og:site_name', shopName],
     ['og:title', title],
-    ['og:description', translate(lang, 'Paste a MakerWorld link and see the price. You only need an account to send the request.')],
+    [
+      'og:description',
+      takesGuests(id)
+        ? translate(lang, 'Paste a MakerWorld link, see the price and send your request. You don’t need an account.')
+        : translate(lang, 'Paste a MakerWorld link and see the price. You only need an account to send the request.'),
+    ],
     ...(publicUrl ? ([['og:url', `${publicUrl}/m/${address}`], ['og:image', `${publicUrl}/brand/icon-512.png`]] as [string, string][]) : []),
   ];
   const head = [`<title>${esc(title)}</title>`, '<meta name="robots" content="noindex" />', ...tags.map(([k, v]) => `<meta property="${k}" content="${esc(v)}" />`)];

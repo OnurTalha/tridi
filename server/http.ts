@@ -27,6 +27,13 @@ export function str(v: unknown, field: string, opts: { max?: number; min?: numbe
   return s;
 }
 
+/** One plain address. "Name <address>" and lists are refused, which a mail program would read as other addresses. */
+export function emailOf(v: unknown): string {
+  const email = str(v, 'Email', { max: 200 }).toLowerCase();
+  if (!/^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+$/.test(email)) throw badRequest('That email address does not look right.');
+  return email;
+}
+
 export function optStr(v: unknown, field: string, max = 2000): string {
   if (v === undefined || v === null) return '';
   if (typeof v !== 'string') throw badRequest(`${field} must be text.`);

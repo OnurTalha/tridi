@@ -97,10 +97,20 @@ An update from a version without Makers gives the printers, filament, settings a
 
 Under **Settings → Your printing → Your own page**, a Maker can switch on a page with an address like `https://print.example.com/m/mert`, to share on Instagram or WhatsApp. It's off until they do.
 
-- **Anyone with the link** can paste a MakerWorld link there, pick the profile, plates, printer, colours and copies, and see the time and the itemised price. An account is only needed to send the request, and what they picked is still there after signing up. Uploading a file needs an account.
+- **Anyone with the link** can paste a MakerWorld link there, pick the profile, plates, printer, colours and copies, and see the time and the itemised price. Uploading a file needs an account.
+- **Sending a request needs no account**, only a name and an email address. Tridi emails a link, and the Maker gets the request once the person has opened it and pressed *Send print request*. Until then nothing is in the queue. The link works for 24 hours. If the price changed in the meantime, the request becomes a draft to check first.
 - **It shows** the Maker's name and note, their printers with when each is next free, their filament colours, and their prices. It doesn't show what is being printed or for whom, how much is left on a spool, how to reach the Maker or how to pay.
 - **The address** is made from the Maker's name, and can be changed. Links with the old address stop working then.
 - Search engines are asked not to list the page. Visitors can look up 20 new models in 10 minutes, so that MakerWorld doesn't get more requests than people need.
+
+### People without an account
+
+After their first request, they're a *guest*: they can do what a User can (messages, changing, printing again), but have no password. The links in their emails let them in, each for 90 days, so anyone they forward one to can see their requests too. A guest who sets a password under *Your account*, or connects Google, has an account like any other, and the links in older emails stop letting anyone in.
+
+- **An address that already has an account** can't be used this way; the person signs in instead. Someone who signs up with a guest's address gets an email to set the password, because the requests are only for the owner of the address.
+- **Against bulk requests:** the page takes up to 10 requests an hour from one visitor, 5 for one email address, and 60 altogether.
+- **Switching it off:** every Maker can turn off *People can send a request without an account* next to their page's address. Visitors then sign up to send a request, and what they picked is kept. It works the same way while email or the app address isn't set up, because nobody could confirm their address.
+- Guests can't become Makers or site owners before they have a password. The site owner sees them marked under **Settings → The site → People**.
 
 ## From request to print
 
@@ -220,6 +230,7 @@ With email and the **app address** set, the sign-in page also offers **Forgot pa
 | New request, change to a request, accepted request cancelled, answer to new details, printer stopped a print, spool below 150 g | the Maker |
 | Request accepted, new details to accept or not, print started, ready (with how to pay), failed, declined | the person who sent it |
 | Message on a request | the other side |
+| Link to confirm a request sent without an account | the address entered on the Maker's page |
 | Link for a new password | whoever asked for it, also with emails turned off |
 
 ## Sign in with Google
