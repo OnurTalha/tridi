@@ -621,7 +621,6 @@ export const TR: Record<string, string> = {
   'Now a site owner.': 'Artık site sahibi.',
   'Remove as site owner': 'Site sahipliğini kaldır',
   'Make site owner': 'Site sahibi yap',
-  "Delete {name}'s account and their print history?": '{name} adlı kişinin hesabı ve baskı geçmişi silinsin mi?',
   'Account deleted.': 'Hesap silindi.',
 
   // ---------- Emails ----------
@@ -794,7 +793,6 @@ export const TR: Record<string, string> = {
   'Password must be at least 6 characters.': 'Şifre en az 6 karakter olmalı.',
   'User not found.': 'Kişi bulunamadı.',
   'There must be at least one site owner.': 'En az bir site sahibi olmalı.',
-  "You can't delete your own account.": 'Kendi hesabını silemezsin.',
   'Email is not set up yet.': 'E-posta henüz ayarlanmadı.',
   'The app address should look like http://192.168.1.20:3000': 'Uygulama adresi http://192.168.1.20:3000 gibi olmalı',
   // form checks ({field} is one of the field names below)
@@ -1474,4 +1472,42 @@ export const TR: Record<string, string> = {
   'The Maker’s account was closed, so they can’t get messages.': 'Üreticinin hesabı kapatılmış, bu yüzden mesaj alamaz.',
   'This is your own print, so there’s nobody to write to.': 'Bu kendi baskın, yazacak kimse yok.',
   'That’s a lot of messages in a short time. Wait a while before you send more.': 'Kısa sürede çok fazla mesaj gönderdin. Yenisini göndermeden önce biraz bekle.',
+
+  // ---------- Deleting an account ----------
+  'Delete your account': 'Hesabını sil',
+  'Removes your account with your printers, filament, page and files, for good.': 'Hesabını yazıcıların, filamentlerin, sayfan ve dosyalarınla birlikte kalıcı olarak siler.',
+  'Removes your account with your files and messages, for good.': 'Hesabını dosyaların ve mesajlarınla birlikte kalıcı olarak siler.',
+  'Delete my account': 'Hesabımı sil',
+  'Delete your account?': 'Hesabın silinsin mi?',
+  'Delete for good': 'Kalıcı olarak sil',
+  'This can’t be undone.': 'Bu işlem geri alınamaz.',
+  'Your name, email address, files, drafts and messages are deleted.': 'Adın, e-posta adresin, dosyaların, taslakların ve mesajların silinir.',
+  'So are your printers, filament, prices, page and payment history.': 'Yazıcıların, filamentlerin, fiyatların, sayfan ve ödeme geçmişin de silinir.',
+  'Requests you sent that are still waiting ({n}) are cancelled. Their Makers get an email.': 'Gönderdiğin ve hâlâ bekleyen istekler ({n}) iptal edilir. Üreticilerine e-posta gider.',
+  'Requests waiting in your queue ({n}) are declined. The people who sent them get an email.': 'Sıranda bekleyen istekler ({n}) reddedilir. Gönderenlere e-posta gider.',
+  'Makers keep a record of what they printed for you, without your name or files.': 'Üreticiler senin için bastıklarının kaydını tutar; bu kayıtta adın ve dosyaların olmaz.',
+  'Not marked as paid yet: {list}. Settle it first, because the Maker can’t reach you afterwards.':
+    'Henüz ödendi olarak işaretlenmemiş: {list}. Önce ödemeyi hallet, çünkü Üretici sana sonradan ulaşamaz.',
+  'Your password': 'Şifren',
+  'Your email address': 'E-posta adresin',
+  'Type {email} to confirm.': 'Onaylamak için {email} yaz.',
+  'Your account is deleted.': 'Hesabın silindi.',
+  'Your password is incorrect.': 'Şifren yanlış.',
+  'That isn’t the email address of this account.': 'Bu, bu hesabın e-posta adresi değil.',
+  'You’re the only site owner. Make someone else a site owner first, under Settings → The site → People.':
+    'Tek site sahibi sensin. Önce Ayarlar → Site → Kişiler bölümünden başka birini site sahibi yap.',
+  '{maker} is printing “{title}” for you. You can delete your account once it’s finished.': '{maker} şu anda senin için “{title}” basıyor. Baskı bitince hesabını silebilirsin.',
+  'You’re printing “{title}” for someone. Mark it finished or failed in your queue first.':
+    'Şu anda biri için “{title}” basıyorsun. Önce sıra sayfandan bitti ya da başarısız olarak işaretle.',
+  'Delete {name}’s account, with their files, messages and printers? This can’t be undone.':
+    '{name} adlı kişinin hesabı, dosyaları, mesajları ve yazıcılarıyla birlikte silinsin mi? Bu işlem geri alınamaz.',
+  'You can delete your own account on your account page.': 'Kendi hesabını hesap sayfandan silebilirsin.',
+  'Deleted account': 'Silinmiş hesap',
+  'Whoever sent this has deleted their account.': 'Bunu gönderen kişi hesabını sildi.',
+  '{name} deleted their account, so “{title}” left your queue. You don’t need to print it.': '{name} hesabını sildi, bu yüzden “{title}” sırandan çıktı. Basman gerekmiyor.',
+  'Your account is deleted': 'Hesabın silindi',
+  'Hi {name}, your account, your files and your messages are gone.': 'Merhaba {name}, hesabın, dosyaların ve mesajların silindi.',
+  'Makers keep a record of what they printed for you, such as the title, colours and price. It doesn’t say who it was for.':
+    'Üreticiler senin için bastıklarının kaydını tutar; örneğin başlık, renkler ve fiyat. Kime basıldığı yazmaz.',
+  'This is the last email about this account.': 'Bu, bu hesapla ilgili son e-posta.',
 };

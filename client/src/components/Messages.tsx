@@ -9,8 +9,8 @@ import { clock } from '../lib/format.ts';
 import { t } from '../lib/i18n.tsx';
 import type { Job, JobThread, UnreadThread } from '../../../shared/types.ts';
 
-/** Someone's own print has nobody to write to, and neither has a request whose Maker is gone. */
-export const canMessage = (job: Job) => !!job.maker && job.maker.id !== job.userId;
+/** Someone's own print has nobody to write to, and neither has a request whose Maker or sender is gone. */
+export const canMessage = (job: Job) => !!job.maker && job.maker.id !== job.userId && !job.userDeleted;
 
 /** Opens the messages of a request by putting it in the address, so emails can link to it and Back closes it. */
 export function useMessages(reload: () => void) {

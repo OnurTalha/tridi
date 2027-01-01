@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router';
 import { api, errorMessage } from '../api.ts';
 import { useAuth, useSession } from '../lib/auth.tsx';
 import { useToast } from '../lib/toast.tsx';
+import { DeleteAccountCard } from '../components/DeleteAccount.tsx';
 import { GoogleButton } from '../components/GoogleButton.tsx';
 import { ErrorNote, Field, Segmented, Switch } from '../components/ui.tsx';
 import { t, useLang } from '../lib/i18n.tsx';
@@ -86,6 +87,7 @@ export function AccountPage() {
       </form>
       <KindCard />
       {(me.google || user.google) && <GoogleCard />}
+      <DeleteAccountCard />
     </>
   );
 }

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, errorMessage } from '../api.ts';
 import { useApi, useTick } from '../lib/useApi.ts';
 import { useToast } from '../lib/toast.tsx';
-import { JOB_STATUS, date, grams, money } from '../lib/format.ts';
+import { JOB_STATUS, date, grams, money, personName } from '../lib/format.ts';
 import { t } from '../lib/i18n.tsx';
 import { EstimateModal } from '../components/EstimateModal.tsx';
 import { ChangeModal, type NewDetails } from '../components/JobChange.tsx';
@@ -132,7 +132,7 @@ export function QueuePage() {
             </button>
           )}
         </>
-      ) : (
+      ) : j.userDeleted ? null : (
         <>
           {j.hasSlicedFile && (
             <a className="btn btn-sm" href={`/api/jobs/${j.id}/download?kind=sliced`} title={t("Sliced with this printer's profile and the requested settings")}>
@@ -424,7 +424,7 @@ function HistoryTable({
         <div className="kpis" style={{ marginTop: 0 }}>
           {[...byPerson.entries()].map(([name, total]) => (
             <div key={name} className="card card-tight kpi">
-              <div className="label">{t('{name} owes', { name })}</div>
+              <div className="label">{t('{name} owes', { name: personName(name) })}</div>
               <div className="value pei">{money(total)}</div>
             </div>
           ))}
@@ -461,7 +461,7 @@ function HistoryTable({
               {shown.map((j) => (
                 <tr key={j.id}>
                   <td style={{ fontWeight: 600, maxWidth: 260 }}>{j.title}</td>
-                  <td className="nowrap">{j.userName}</td>
+                  <td className="nowrap">{personName(j.userName)}</td>
                   <td>
                     <Badge tone={JOB_STATUS[j.status].tone}>{JOB_STATUS[j.status].label}</Badge>
                   </td>
@@ -483,7 +483,7 @@ function HistoryTable({
                   <td>
                     <div className="row table-actions">
                       <MessagesButton job={j} asMaker onOpen={onMessages} />
-                      {(j.status === 'failed' || j.status === 'cancelled' || j.status === 'rejected') && (
+                      {(j.status === 'failed' || j.status === 'cancelled' || j.status === 'rejected') && !j.userDeleted && (
                         <button className="btn btn-sm" onClick={() => onRequeue(j)}>
                           {t('Requeue')}
                         </button>

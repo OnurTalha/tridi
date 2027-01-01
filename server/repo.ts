@@ -220,7 +220,7 @@ export function listJobs(filter: JobFilter = {}, schedule: Schedule = computeSch
   }
   const rows = db
     .prepare(
-      `SELECT j.*, u.name AS user_name, p.name AS printer_name, p.model AS printer_model, p.nozzle AS printer_nozzle, up.filename, up.format,
+      `SELECT j.*, u.name AS user_name, u.email = '' AS user_deleted, p.name AS printer_name, p.model AS printer_model, p.nozzle AS printer_nozzle, up.filename, up.format,
               CASE WHEN up.format = 'makerworld' THEN up.analysis END AS mw_analysis,
               (SELECT COUNT(*) FROM messages m WHERE m.job_id = j.id) AS messages,
               (SELECT COUNT(*) FROM messages m WHERE m.job_id = j.id AND m.read_at IS NULL AND m.user_id != j.user_id) AS new_for_user,
@@ -272,6 +272,7 @@ export function listJobs(filter: JobFilter = {}, schedule: Schedule = computeSch
       id,
       userId: num(r.user_id),
       userName: text(r.user_name),
+      userDeleted: num(r.user_deleted) === 1,
       uploadId,
       filename: text(r.filename),
       format: text(r.format) as ModelFormat,

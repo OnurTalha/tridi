@@ -13,6 +13,7 @@ const perPerson = limiter(40, 60 * 60_000, 'That’s a lot of messages in a shor
 
 function requireOther(job: Job): void {
   if (!job.maker) throw conflict('The Maker’s account was closed, so they can’t get messages.');
+  if (job.userDeleted) throw conflict('Whoever sent this has deleted their account.');
   if (job.maker.id === job.userId) throw conflict('This is your own print, so there’s nobody to write to.');
 }
 

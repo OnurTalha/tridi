@@ -316,7 +316,7 @@ function UserActions({ user, onDone, onError }: { user: UserSummary; onDone: (m:
       <button
         className="btn btn-sm btn-ghost btn-danger"
         onClick={() => {
-          const question = t("Delete {name}'s account and their print history?", { name: user.name });
+          const question = t('Delete {name}’s account, with their files, messages and printers? This can’t be undone.', { name: user.name });
           if (confirm(user.open ? `${question} ${t('Their open requests ({n}) end too.', { n: user.open })}` : question))
             call(() => api(`/users/${user.id}`, { method: 'DELETE' }), t('Account deleted.'));
         }}

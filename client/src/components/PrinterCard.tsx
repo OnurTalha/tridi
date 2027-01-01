@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Badge, LayerProgress, Notice, Swatch, type Tone } from './ui.tsx';
-import { PRINTER_STATUS, clock, relative } from '../lib/format.ts';
+import { PRINTER_STATUS, clock, personName, relative } from '../lib/format.ts';
 import { pct, t, tm, tr } from '../lib/i18n.tsx';
 import type { LiveState, PagePrinter, PrinterWithAvailability } from '../../../shared/types.ts';
 
@@ -107,7 +107,7 @@ export function PrinterCard({
             <LayerProgress value={a.current.progress} detail={layer} />
             <div className="small muted figs">
               {a.current.userName !== null
-                ? tr('For {name} · done around <b>{time}</b> ({rel})', { name: a.current.userName, time: clock(a.current.endAt), rel: relative(a.current.endAt) })
+                ? tr('For {name} · done around <b>{time}</b> ({rel})', { name: personName(a.current.userName), time: clock(a.current.endAt), rel: relative(a.current.endAt) })
                 : tr('Done around <b>{time}</b> ({rel})', { time: clock(a.current.endAt), rel: relative(a.current.endAt) })}
             </div>
             {details(false)}
@@ -179,7 +179,7 @@ export function PrinterCard({
               <span className="grow">
                 {q.title !== null ? (
                   <>
-                    {q.title} <span className="muted">· {q.userName}</span>
+                    {q.title} <span className="muted">· {personName(q.userName ?? '')}</span>
                   </>
                 ) : (
                   <span className="muted">{t("Someone else's print")}</span>
