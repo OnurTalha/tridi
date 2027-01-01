@@ -1278,13 +1278,15 @@ export const TR: Record<string, string> = {
   'e.g. Instagram @ayse.prints': 'ör. Instagram @ayse.prints',
   // landing page
   'Got a 3D printer?': '3D yazıcın mı var?',
-  'Sign up as a Maker and print for other people with the printer you have.': 'Üretici olarak kaydol ve elindeki yazıcıyla başkaları için baskı yap.',
-  'You set the prices': 'Fiyatı sen belirlersin',
-  'Say what your filament, electricity and printer time cost. People see the price before they send.':
-    'Filament, elektrik ve yazıcı süresinin ücretini yaz. Herkes fiyatı göndermeden önce görür.',
-  'You choose the requests': 'İstekleri sen seçersin',
-  'Each one comes with the model, colour, time and price. Print it, suggest changes or decline.':
-    'Her istek modeli, rengi, süresi ve fiyatıyla gelir. Bas, değişiklik öner ya da reddet.',
-  'Filament keeps count': 'Filamentin hesabı tutulur',
-  'A finished print comes off its spool, and you see which spools are running low.': 'Biten baskı makarasından düşülür, hangi makaraların azaldığını görürsün.',
+  'Become a Maker and print for other people on your own terms. You decide which requests you take.':
+    'Üretici ol, başkaları için kendi şartlarınla baskı yap. Hangi istekleri alacağına sen karar verirsin.',
+  'Let your printer pay its way': 'Yazıcın masrafını çıkarsın',
+  "Print for others when you don't need it yourself, and cover your costs or earn on top.":
+    'Sana lazım olmadığında başkaları için bassın; masrafını çıkar ya da üstüne kazan.',
+  'No back and forth': 'Uzun yazışmalar yok',
+  'People choose the model, colour and settings and see your price before a request reaches you.':
+    'İstek sana gelmeden model, renk ve ayarlar seçilmiş, fiyatın görülmüş olur.',
+  'Nothing to keep in your head': 'Aklında tutman gerekmez',
+  "What to print next, who hasn't paid and how much filament is left are all in one place.":
+    'Sırada ne var, kim ödemedi, ne kadar filament kaldı: hepsi tek yerde.',
 };

@@ -8,7 +8,7 @@ import { Logo } from '../components/Logo.tsx';
 import { ThemeToggle } from '../components/ThemeToggle.tsx';
 import { ModelViewer } from '../components/ModelViewer.tsx';
 import { Badge, LayerProgress, Swatch } from '../components/ui.tsx';
-import { IconCheck, IconCube, IconDraft, IconLink, IconLock, IconPalette, IconPrice, IconScale, IconUpload } from '../components/icons.tsx';
+import { IconChat, IconCheck, IconCube, IconDraft, IconLink, IconList, IconLock, IconPalette, IconPrice, IconUpload } from '../components/icons.tsx';
 import { twistedVase } from '../lib/demoModel.ts';
 import { LanguageSwitch, t, tr } from '../lib/i18n.tsx';
 import { APP_NAME, CURRENCY_SYMBOL } from '../../../shared/presets.ts';
@@ -35,11 +35,11 @@ const perks = () => [
   { Icon: IconLock, title: t('Your prints stay private'), text: t("Other people can't see your name or what you're printing. Only the Maker who prints it can.") },
 ];
 
-/** What someone with a printer gets. */
+/** Why someone with a printer would want to take requests here: what it's good for, not a list of features. */
 const makerPerks = () => [
-  { Icon: IconPrice, title: t('You set the prices'), text: t('Say what your filament, electricity and printer time cost. People see the price before they send.') },
-  { Icon: IconCheck, title: t('You choose the requests'), text: t('Each one comes with the model, colour, time and price. Print it, suggest changes or decline.') },
-  { Icon: IconScale, title: t('Filament keeps count'), text: t('A finished print comes off its spool, and you see which spools are running low.') },
+  { Icon: IconPrice, title: t('Let your printer pay its way'), text: t("Print for others when you don't need it yourself, and cover your costs or earn on top.") },
+  { Icon: IconChat, title: t('No back and forth'), text: t('People choose the model, colour and settings and see your price before a request reaches you.') },
+  { Icon: IconList, title: t('Nothing to keep in your head'), text: t("What to print next, who hasn't paid and how much filament is left are all in one place.") },
 ];
 
 /** Two columns, with the example card over the stage's corner (styles.css switches at 900px). */
@@ -228,7 +228,7 @@ export function LandingPage() {
         <section className="card landing-makers">
           <div className="landing-makers-copy">
             <h2>{t('Got a 3D printer?')}</h2>
-            <p className="muted">{t('Sign up as a Maker and print for other people with the printer you have.')}</p>
+            <p className="muted">{t('Become a Maker and print for other people on your own terms. You decide which requests you take.')}</p>
           </div>
           <Perks items={makerPerks()} />
           <Link to="/register?as=maker" className="btn btn-lg">
