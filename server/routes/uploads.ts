@@ -273,14 +273,14 @@ uploadsRouter.delete('/:id/draft', requireUser, (req, res) => {
 
 uploadsRouter.get('/:id', requireUser, async (req, res) => {
   const row = accessibleUpload(String(req.params.id), res);
-  if (row.format === 'makerworld' && row.draft !== null) await addVersions(row);
+  if (row.format === 'makerworld' && row.draft !== null) await addMissing(row);
   res.json(toUploadInfo(row, me(res).id));
 });
 
-/** Drafts from before MakerWorld's numbers for other printers were read get them when they're opened. */
-async function addVersions(row: UploadRow): Promise<void> {
+/** Drafts from before MakerWorld's numbers for other printers, or the licence, were read get them when they're opened. */
+async function addMissing(row: UploadRow): Promise<void> {
   const pick = (JSON.parse(row.analysis) as ModelAnalysis).makerworld;
-  if (!pick || pick.versions) return;
+  if (!pick || (pick.versions && pick.licence !== undefined)) return;
   try {
     const { analysis } = makerWorldAnalysis(await getMakerWorldModel(pick.designId), pick.profileId, pick.plates);
     row.analysis = JSON.stringify(analysis);

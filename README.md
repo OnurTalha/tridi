@@ -24,6 +24,8 @@ They can also see each Maker's **filament inventory**, including which spools ar
 
 **MakerWorld links** are the quickest way in. After pasting one, people pick the print profile, if the model has several, and which of its plates to print. Profiles made for one of the printers here come first, marked with its name, such as "Suitable for A1". The time and filament are MakerWorld's own numbers for that profile, so nobody has to download anything. MakerWorld slices most profiles for several printers, so people see its numbers for the printer they pick. When it has none for that printer, they see the ones for the printer the profile was made for, marked as approximate. When you print it, the Queue's **Open on MakerWorld** button opens the exact profile; print it from there with *Open in Bambu Studio*. Tridi only reads a model's public details. MakerWorld files need a login, so Tridi never downloads them.
 
+The model's **licence** is shown with it, to the person sending the request and to the Maker. Many licences on MakerWorld don't allow charging for a print without the designer's permission, and then both are told so. Nothing is blocked, because the designer may have given permission.
+
 A print that's set up but not sent is **saved as a draft** automatically. People can leave and pick it up later from *New print*, *My prints* or the home page.
 
 The app is in **English and Turkish**. Everyone starts in their browser's language and can switch with **EN | TR** in the header, on the sign-in page, or on their account page. The choice is saved to their account, so it follows them to other devices and their emails use it too.
