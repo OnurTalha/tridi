@@ -100,8 +100,8 @@ function sanitizeDraft(b: unknown): PrintDraft {
 
 const isSent = (uploadId: string) => !!db.prepare('SELECT 1 FROM jobs WHERE upload_id = ? LIMIT 1').get(uploadId);
 
-/** An upload the current user uploaded themselves (drafts are private, even from the owner). */
-function ownUpload(id: string, res: Response): UploadRow {
+/** An upload the current user uploaded themselves (drafts are private). */
+export function ownUpload(id: string, res: Response): UploadRow {
   const row = accessibleUpload(id, res);
   if (row.user_id !== me(res).id) throw notFound('Draft not found.');
   return row;
@@ -112,13 +112,13 @@ function removeUpload(id: string): void {
   db.prepare('DELETE FROM uploads WHERE id = ?').run(id);
 }
 
-/** Loads an upload the current user may access (their own, or any for the owner). */
+/** Loads an upload the current user may access: their own, or one that came with a request they received as a Maker. */
 export function accessibleUpload(id: string, res: Response): UploadRow {
   if (!/^[0-9a-f-]{36}$/.test(id)) throw notFound('Upload not found.');
   const row = db.prepare('SELECT * FROM uploads WHERE id = ?').get(id) as UploadRow | undefined;
   if (!row) throw notFound('Upload not found.');
   const user = me(res);
-  if (row.user_id !== user.id && user.role !== 'admin') throw forbidden();
+  if (row.user_id !== user.id && !db.prepare('SELECT 1 FROM jobs WHERE upload_id = ? AND maker_id = ?').get(id, user.id)) throw forbidden();
   return row;
 }
 

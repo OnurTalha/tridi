@@ -76,7 +76,7 @@ export function SpoolCard({ filament: f, extra, actions }: { filament: Filament;
 }
 
 /** Compact one-line spool row for the home page. */
-export function SpoolRow({ filament: f }: { filament: Filament }) {
+export function SpoolRow({ filament: f, maker }: { filament: Filament; maker?: string }) {
   const tone = stockTone(f);
   return (
     <div className="spool">
@@ -86,7 +86,7 @@ export function SpoolRow({ filament: f }: { filament: Filament }) {
           {f.colorName}
           {f.loadedIn && <span className="mini-badge">AMS</span>}
         </div>
-        <div className="meta">{f.material}</div>
+        <div className="meta">{[f.material, maker].filter(Boolean).join(' · ')}</div>
       </div>
       {tone === 'success' ? (
         <span className="small nowrap fig">{grams(f.available)}</span>

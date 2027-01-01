@@ -1,5 +1,6 @@
 import { t } from '../lib/i18n.tsx';
 import type { Lang } from '../../../shared/i18n.ts';
+import type { Kind } from '../../../shared/types.ts';
 
 /** Google's own logo, in its own colours (docs/DESIGN.md → Google button). */
 function GoogleLogo() {
@@ -13,11 +14,12 @@ function GoogleLogo() {
   );
 }
 
-/** Leaves for Google and comes back signed in. `connect` adds Google to the account that's signed in. */
-export function GoogleButton({ from, language, connect, block }: { from?: string; language?: Lang; connect?: boolean; block?: boolean }) {
+/** Leaves for Google and comes back signed in. `kind` is for a new account; `connect` adds Google to the account that's signed in. */
+export function GoogleButton({ from, language, kind, connect, block }: { from?: string; language?: Lang; kind?: Kind | null; connect?: boolean; block?: boolean }) {
   const q = new URLSearchParams();
   if (from && from !== '/') q.set('from', from);
   if (language) q.set('language', language);
+  if (kind) q.set('kind', kind);
   if (connect) q.set('connect', '1');
   return (
     <a className={`btn btn-google ${block ? 'btn-lg btn-block' : ''}`} href={`/api/auth/google?${q}`}>

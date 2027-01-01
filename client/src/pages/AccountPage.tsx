@@ -84,8 +84,44 @@ export function AccountPage() {
           <button className="btn btn-primary">{t('Save')}</button>
         </div>
       </form>
+      <KindCard />
       {(me.google || user.google) && <GoogleCard />}
     </>
+  );
+}
+
+/** Maker or User, and changing from one to the other. */
+function KindCard() {
+  const { refresh } = useAuth();
+  const { isMaker } = useSession();
+  const toast = useToast();
+  const [error, setError] = useState<string | null>(null);
+
+  async function change() {
+    if (isMaker && !confirm(t('Stop being a Maker? People can’t send you prints any more. Your printers and filament are kept in case you come back.'))) return;
+    setError(null);
+    try {
+      await api('/auth/me', { method: 'PATCH', body: { kind: isMaker ? 'user' : 'maker' } });
+      await refresh();
+      toast(isMaker ? t('You’re a User now.') : t('You’re a Maker now. Add your printer next.'));
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
+  return (
+    <section className="card stack section" style={{ maxWidth: 520 }}>
+      <h2>{isMaker ? t('You’re a Maker') : t('You’re a User')}</h2>
+      <p className="card-sub">
+        {isMaker ? t('You have your own printers and take requests. You can send prints to other Makers too.') : t('You send prints to Makers. Got a 3D printer? Then you can take requests too.')}
+      </p>
+      {error && <ErrorNote>{error}</ErrorNote>}
+      <div>
+        <button className="btn" onClick={change}>
+          {isMaker ? t('Stop being a Maker') : t('Become a Maker')}
+        </button>
+      </div>
+    </section>
   );
 }
 

@@ -7,14 +7,14 @@
  *
  * A job with several plates is several prints on the printer. It stays open until the last one is
  * done; a stopped plate is printed again. Between plates, a print with another name isn't taken for
- * the next plate: the owner is asked (runs.ts), as for a MakerWorld print whose name doesn't match.
+ * the next plate: the Maker is asked (runs.ts), as for a MakerWorld print whose name doesn't match.
  *
  * Only transitions we actually observe are acted on, so a restart never closes jobs by guesswork.
  */
 import { db, nowIso } from './db.ts';
 import { isBusy, liveEvents, type Transition } from './bambu.ts';
 import { getSettings } from './settings.ts';
-import { listJobs } from './repo.ts';
+import { getPrinter, listJobs } from './repo.ts';
 import { failJob, finishPlate, plateName, plateStarted, plateWaiting, startJob, stopPlate } from './jobs-service.ts';
 import type { Job } from '../shared/types.ts';
 
@@ -48,8 +48,9 @@ function tagIn(name: string): number | null {
 }
 
 export function matchQueuedJob(printerId: number, jobName: string | null): Job | null {
-  if (!jobName) return null;
-  const queued = listJobs({ statuses: ['queued'] });
+  const makerId = getPrinter(printerId)?.makerId;
+  if (!jobName || makerId === undefined) return null;
+  const queued = listJobs({ makerId, statuses: ['queued'] });
   const tag = tagIn(jobName);
   const tagged = tag === null ? undefined : queued.find((j) => j.id === tag);
   if (tagged) return tagged;
@@ -105,7 +106,7 @@ function handle(t: Transition): void {
       return;
     }
     const match = matchQueuedJob(t.printerId, t.jobName) ?? matchQueuedJob(t.printerId, t.fileName);
-    if (!match) return; // the owner's own print, shown as "busy"
+    if (!match) return; // the Maker's own print, shown as "busy"
     try {
       const job = startJob(match, t.printerId);
       follow(job, t.jobName ?? t.fileName);

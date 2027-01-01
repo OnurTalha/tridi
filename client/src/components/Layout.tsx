@@ -7,22 +7,23 @@ import { firstName } from '../lib/format.ts';
 import { LanguageSwitch, t } from '../lib/i18n.tsx';
 
 export function Layout() {
-  const { logout, chooseLanguage } = useAuth();
-  const { user, settings, isAdmin } = useSession();
+  const { me, logout, chooseLanguage } = useAuth();
+  const { user, isMaker, isSiteOwner } = useSession();
 
-  const links = [
-    { to: '/', label: t('Home'), end: true },
+  // A Maker's own work comes first; a User's does too, which is sending prints.
+  const home = { to: '/', label: t('Home'), end: true };
+  const send = [
     { to: '/new', label: t('New print'), cta: true },
     { to: '/prints', label: t('My prints') },
+  ];
+  const shop = [
     { to: '/printers', label: t('Printers') },
     { to: '/filament', label: t('Filament') },
-    ...(isAdmin
-      ? [
-          { to: '/queue', label: t('Queue') },
-          { to: '/settings', label: t('Settings') },
-        ]
-      : []),
   ];
+  const settings = { to: '/settings', label: t('Settings') };
+  const links: { to: string; label: string; end?: boolean; cta?: boolean }[] = isMaker
+    ? [home, { to: '/queue', label: t('Queue') }, ...shop, ...send, settings]
+    : [home, ...send, ...shop, ...(isSiteOwner ? [settings] : [])];
 
   return (
     <div className="app">
@@ -30,7 +31,7 @@ export function Layout() {
         <div className="topbar-inner">
           <Link to="/" className="brand">
             <Logo />
-            {settings.shopName !== APP_NAME && <span className="brand-name">{settings.shopName}</span>}
+            {me.shopName !== APP_NAME && <span className="brand-name">{me.shopName}</span>}
           </Link>
           <nav className="nav" aria-label={t('Main')}>
             {links.map((l) => (

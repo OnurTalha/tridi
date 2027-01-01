@@ -1,14 +1,14 @@
 /**
- * New details for a request: when the owner finds another time, filament or price than the one the
+ * New details for a request: when the Maker finds another time, filament or price than the one the
  * person agreed to, they send the new numbers and the person decides. Until then the request stays
  * in the queue with its old numbers and can't be started. It ends when the person answers, when the
- * owner takes it back, or when the request itself is declined or cancelled.
+ * Maker takes it back, or when the request itself is declined or cancelled.
  */
 import { db, nowIso, tx } from './db.ts';
 import { badRequest, conflict, num, optStr, type Body } from './http.ts';
 import { getFilament, getJob, getPrinter } from './repo.ts';
 import { costOf, filamentCost } from './estimate.ts';
-import { getSettings } from './settings.ts';
+import { getMakerSettings } from './settings.ts';
 import { cancelJob } from './jobs-service.ts';
 import { notifyChange, notifyChangeAnswered, notifyChangeWithdrawn } from './notify.ts';
 import type { CostBreakdown, Job, JobChange } from '../shared/types.ts';
@@ -19,7 +19,7 @@ export interface PrintNumbers {
   filaments: { slot: number; grams: number }[];
 }
 
-/** The time and grams per filament the owner typed in, for all copies together. */
+/** The time and grams per filament the Maker typed in, for all copies together. */
 export function readNumbers(job: Job, v: unknown): PrintNumbers {
   const b = (v && typeof v === 'object' ? v : {}) as Body;
   const given = Array.isArray(b.filaments) ? (b.filaments as Body[]) : [];
@@ -32,9 +32,9 @@ export function readNumbers(job: Job, v: unknown): PrintNumbers {
   return { timeS: Math.round(num(b.timeS, 'Print time', { min: 60, max: 1000 * 3600 })), grams, filaments };
 }
 
-/** What a print with these numbers costs with today's rates. */
+/** What a print with these numbers costs with its Maker's rates of today. */
 export function costFor(job: Job, n: PrintNumbers): CostBreakdown {
-  const app = getSettings();
+  const app = getMakerSettings(job.maker?.id ?? null);
   let material = 0;
   for (const f of job.filaments) {
     const spool = f.filamentId === null ? null : getFilament(f.filamentId);
@@ -76,7 +76,7 @@ export function sendChange(job: Job, b: Body): Job {
   return getJob(job.id)!;
 }
 
-/** The owner takes the new details back; the request goes on as it was sent. */
+/** The Maker takes the new details back; the request goes on as it was sent. */
 export function withdrawChange(job: Job): Job {
   if (!job.change) throw conflict('There are no new details to take back.');
   save(job.id, null);
@@ -85,7 +85,7 @@ export function withdrawChange(job: Job): Job {
   return updated;
 }
 
-/** The person's answer. `sentAt` says which details they saw, in case the owner has sent others since. */
+/** The person's answer. `sentAt` says which details they saw, in case the Maker has sent others since. */
 export function answerChange(job: Job, accept: boolean, sentAt: unknown): Job {
   const change = job.change;
   if (!change) throw conflict('These details are no longer waiting for your answer.');

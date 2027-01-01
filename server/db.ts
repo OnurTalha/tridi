@@ -222,6 +222,45 @@ const migrations: string[] = [
   ALTER TABLE users ADD COLUMN google_sub TEXT;
   CREATE UNIQUE INDEX users_google_sub ON users(google_sub) WHERE google_sub IS NOT NULL;
   `,
+  // v11: Makers and Users. Until now there was one print desk, run by the site owner (role 'admin').
+  // Now every Maker has their own printers, spools, settings and requests, and the site owner is a
+  // Maker like the others. What was there goes to the first site owner; everyone else becomes a User.
+  // kind stays NULL until someone has said which one they are. The old rows in settings are left alone.
+  `
+  ALTER TABLE users ADD COLUMN kind TEXT CHECK (kind IN ('maker', 'user'));
+  UPDATE users SET kind = CASE role WHEN 'admin' THEN 'maker' ELSE 'user' END;
+
+  ALTER TABLE printers ADD COLUMN maker_id INTEGER REFERENCES users(id) ON DELETE CASCADE;
+  ALTER TABLE filaments ADD COLUMN maker_id INTEGER REFERENCES users(id) ON DELETE CASCADE;
+  ALTER TABLE jobs ADD COLUMN maker_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
+  UPDATE printers SET maker_id = (SELECT MIN(id) FROM users WHERE role = 'admin');
+  UPDATE filaments SET maker_id = (SELECT MIN(id) FROM users WHERE role = 'admin');
+  UPDATE jobs SET maker_id = (SELECT MIN(id) FROM users WHERE role = 'admin');
+  CREATE INDEX printers_maker ON printers(maker_id);
+  CREATE INDEX filaments_maker ON filaments(maker_id);
+  CREATE INDEX jobs_maker ON jobs(maker_id);
+
+  CREATE TABLE maker_settings (
+    maker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    value TEXT NOT NULL,
+    PRIMARY KEY (maker_id, key)
+  );
+  INSERT INTO maker_settings (maker_id, key, value)
+    SELECT a.id, s.key, s.value FROM settings s JOIN (SELECT MIN(id) AS id FROM users WHERE role = 'admin') a ON a.id IS NOT NULL
+    WHERE s.key IN ('announcement', 'paymentInfo', 'startupMinutes', 'changeoverMinutes', 'electricityPrice', 'baseFee',
+                    'markupPct', 'minCharge', 'roundTo', 'wastePct', 'notifyOwner');
+
+  ALTER TABLE ams_skipped RENAME TO ams_skipped_old;
+  CREATE TABLE ams_skipped (
+    maker_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    UNIQUE (maker_id, key)
+  );
+  INSERT INTO ams_skipped (maker_id, key, created_at) SELECT (SELECT MIN(id) FROM users WHERE role = 'admin'), key, created_at FROM ams_skipped_old;
+  DROP TABLE ams_skipped_old;
+  `,
 ];
 
 const { user_version: current } = db.prepare('PRAGMA user_version').get() as { user_version: number };
@@ -236,6 +275,14 @@ for (let v = current; v < migrations.length; v++) {
     throw err;
   }
 }
+
+// If a version from before v11 ran on this database for a while (going back after an update), what was
+// added then has no Maker yet. It belongs to the first site owner, as everything did in that version.
+db.exec(`
+  UPDATE printers SET maker_id = (SELECT MIN(id) FROM users WHERE role = 'admin') WHERE maker_id IS NULL;
+  UPDATE filaments SET maker_id = (SELECT MIN(id) FROM users WHERE role = 'admin') WHERE maker_id IS NULL;
+  UPDATE jobs SET maker_id = (SELECT maker_id FROM printers WHERE id = printer_id) WHERE maker_id IS NULL AND printer_id IS NOT NULL;
+`);
 
 /** Run fn inside a write transaction. */
 export function tx<T>(fn: () => T): T {

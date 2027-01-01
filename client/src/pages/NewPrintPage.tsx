@@ -11,9 +11,10 @@ import { LayerViewer } from '../components/LayerViewer.tsx';
 import { ModelViewer } from '../components/ModelViewer.tsx';
 import { platesFor } from '../../../shared/plates.ts';
 import { availabilityText } from '../components/PrinterCard.tsx';
+import { byMaker } from '../components/MakerPrinters.tsx';
 import { DraftList, announceDraftsChanged, useDrafts } from '../components/DraftList.tsx';
 import { Badge, Empty, ErrorNote, Field, Issues, Loading, Meter, Modal, Segmented, Stepper, Swatch, Switch } from '../components/ui.tsx';
-import { IconCube, IconLink, IconUpload } from '../components/icons.tsx';
+import { IconCube, IconInfo, IconLink, IconUpload } from '../components/icons.tsx';
 import { MakerWorldPicker, findMakerWorldLink, initialChoice, nothingToChoose, type MakerWorldChoice } from '../components/MakerWorldPicker.tsx';
 import { DEFAULT_PRINT_SETTINGS, DRAFT_DAYS, INFILL_OPTIONS, LAYER_HEIGHTS } from '../../../shared/presets.ts';
 import type {
@@ -37,9 +38,13 @@ const SAVE_DELAY_MS = 800;
 
 const ACCEPT = '.3mf,.stl,.obj,.gcode,.gco';
 
-/** Earliest available printer that can load enough colours. */
-function bestPrinter(list: PrinterWithAvailability[], colors: number): PrinterWithAvailability {
+const spoolsOf = (p: PrinterWithAvailability | null | undefined, spools: Filament[]) => spools.filter((f) => f.makerId === p?.makerId);
+
+/** Earliest available printer that has filament and can load enough colours. A Maker's own printers come first. */
+function bestPrinter(list: PrinterWithAvailability[], spools: Filament[], colors: number, me: number): PrinterWithAvailability {
   const score = (p: PrinterWithAvailability) =>
+    (spoolsOf(p, spools).length ? 0 : 8e13) +
+    (p.makerId === me ? 0 : 4e13) +
     (p.availability.available ? 0 : 2e13) + (p.maxColors >= colors ? 0 : 1e13) + Date.parse(p.availability.nextFreeAt ?? '2100-01-01');
   return [...list].sort((a, b) => score(a) - score(b))[0];
 }
@@ -54,7 +59,7 @@ function largestPart(parts: ModelPart[]): [number, number, number] {
 const roughGrams = (a: UploadInfo['analysis']) => (a.mesh ? (a.mesh.volume / 1000) * 1.24 * 0.45 : 0);
 
 export function NewPrintPage() {
-  const { settings } = useSession();
+  const { user } = useSession();
   const navigate = useNavigate();
   const toast = useToast();
   const printers = useApi<PrinterWithAvailability[]>('/printers');
@@ -105,10 +110,12 @@ export function NewPrintPage() {
   const sliced = !!analysis?.sliced && analysis.sliced.timeS > 0;
   const printer = printers.data?.find((p) => p.id === printerId) ?? null;
   // Spools already loaded in a printer come first: they print without a filament swap.
-  const spools = useMemo(
+  const allSpools = useMemo(
     () => [...(filaments.data ?? [])].sort((a, b) => Number(!!b.loadedIn) - Number(!!a.loadedIn)),
     [filaments.data],
   );
+  // A printer only prints with its own Maker's spools.
+  const spools = useMemo(() => spoolsOf(printer, allSpools), [printer, allSpools]);
   const firstSlot = analysis?.slots[0];
   const primaryHex = spools.find((f) => f.id === picks[firstSlot?.slot ?? -1])?.colorHex ?? firstSlot?.color ?? '#9aa3af';
 
@@ -116,6 +123,10 @@ export function NewPrintPage() {
   function applyUpload(info: UploadInfo, resume: boolean) {
     const d: PrintDraft = (resume && info.draft) || {};
     const proj = info.analysis.project;
+    const list = printers.data ?? [];
+    const chosen = list.find((p) => p.id === d.printerId) ?? (list.length ? bestPrinter(list, allSpools, info.analysis.slots.length, user.id) : null);
+    const spools = spoolsOf(chosen, allSpools);
+    setPrinterId(chosen?.id ?? null);
     setUpload(info);
     setQuote(null);
     setQuoteError(null);
@@ -137,7 +148,7 @@ export function NewPrintPage() {
       },
     );
     if (d.filaments) {
-      // Spools that were deleted since are left unpicked.
+      // Spools that were deleted since, or belong to another Maker than the printer, are left unpicked.
       const known = new Set(spools.map((f) => f.id));
       const saved = new Map(d.filaments.map((f) => [f.slot, f.filamentId]));
       setPicks(
@@ -151,9 +162,12 @@ export function NewPrintPage() {
     } else {
       setPicks(autoPickFilaments(info.analysis.slots, spools, roughGrams(info.analysis)));
     }
-    const list = printers.data ?? [];
-    const keep = d.printerId != null && list.some((p) => p.id === d.printerId) ? d.printerId : null;
-    setPrinterId(keep ?? (list.length ? bestPrinter(list, info.analysis.slots.length).id : null));
+  }
+
+  /** Another Maker's printer comes with other spools, so the colours are picked again from those. */
+  function choosePrinter(p: PrinterWithAvailability) {
+    setPrinterId(p.id);
+    if (analysis && p.makerId !== printer?.makerId) setPicks(autoPickFilaments(analysis.slots, spoolsOf(p, allSpools), roughGrams(analysis)));
   }
 
   /** Another profile or other plates: spools picked for colours that are still used stay picked. */
@@ -316,7 +330,8 @@ export function NewPrintPage() {
   // Fallback default printer (handleFile picks the best one for the uploaded model).
   useEffect(() => {
     if (!printers.data?.length || (printerId && printers.data.some((p) => p.id === printerId))) return;
-    setPrinterId(bestPrinter(printers.data, analysis?.slots.length ?? 1).id);
+    choosePrinter(bestPrinter(printers.data, allSpools, analysis?.slots.length ?? 1, user.id));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [printers.data, analysis, printerId]);
 
   // Re-pick colours if spools load after the upload finished.
@@ -418,7 +433,7 @@ export function NewPrintPage() {
   if (!printers.data?.length) {
     return (
       <div className="card">
-        <Empty title={t('No printers available yet')}>{t('The owner needs to add a printer before you can send prints.')}</Empty>
+        <Empty title={t('No printers available yet')}>{t('A Maker needs to add a printer before you can send prints.')}</Empty>
       </div>
     );
   }
@@ -480,6 +495,7 @@ export function NewPrintPage() {
 
   // ---------- Step 2: configure & quote ----------
   const slots = analysis!.slots;
+  const makers = byMaker(printers.data).sort((a, b) => Number(b.maker.id === user.id) - Number(a.maker.id === user.id));
   const multi = slots.length > 1;
   const layerOptions = (
     LAYER_HEIGHTS.some((l) => Math.abs(l.value - ps.layerHeight) < 1e-6)
@@ -634,20 +650,33 @@ export function NewPrintPage() {
 
           <section className="card">
             <h2>{t('Printer')}</h2>
-            <p className="card-sub">{t('Shows when each printer could start your print.')}</p>
-            <div className="option-list">
-              {printers.data!.map((p) => (
-                <button key={p.id} type="button" className={`option-card ${p.id === printerId ? 'on' : ''}`} onClick={() => setPrinterId(p.id)}>
-                  <span className="radio" />
-                  <span className="grow">
-                    <b>{p.name}</b> {p.model && <span className="small muted">· {p.model}</span>}
-                    <span className="small muted" style={{ display: 'block' }}>
-                      {availabilityText(p)}
-                      {p.maxColors > 1 ? ` · ${t('up to {n} colours', { n: p.maxColors })}` : ''}
-                    </span>
-                  </span>
-                  {p.availability.freeNow && <Badge tone="done">{t('Free')}</Badge>}
-                </button>
+            <p className="card-sub">{t('Pick who prints it and on which printer. You see when each one could start.')}</p>
+            <div className="stack-lg">
+              {makers.map(({ maker, printers: theirs }) => (
+                <div key={maker.id}>
+                  <h3 className="maker-head maker-head-sm">{maker.id === user.id ? t('{name} (you)', { name: maker.name }) : maker.name}</h3>
+                  {maker.note && maker.id === printer?.makerId && (
+                    <p className="maker-note">
+                      <IconInfo />
+                      <span>{maker.note}</span>
+                    </p>
+                  )}
+                  <div className="option-list">
+                    {theirs.map((p) => (
+                      <button key={p.id} type="button" className={`option-card ${p.id === printerId ? 'on' : ''}`} onClick={() => choosePrinter(p)}>
+                        <span className="radio" />
+                        <span className="grow">
+                          <b>{p.name}</b> {p.model && <span className="small muted">· {p.model}</span>}
+                          <span className="small muted" style={{ display: 'block' }}>
+                            {availabilityText(p)}
+                            {p.maxColors > 1 ? ` · ${t('up to {n} colours', { n: p.maxColors })}` : ''}
+                          </span>
+                        </span>
+                        {p.availability.freeNow && <Badge tone="done">{t('Free')}</Badge>}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               ))}
             </div>
           </section>
@@ -659,7 +688,7 @@ export function NewPrintPage() {
               {spools.some((f) => f.loadedIn) && ` ${t('Spools marked AMS are loaded right now.')}`}
             </p>
             {spools.length === 0 ? (
-              <p className="muted">{t('No filament is listed yet, so the owner needs to add some first.')}</p>
+              <p className="muted">{t('{maker} hasn’t listed any filament yet. Pick another printer, or try again later.', { maker: printer?.maker.name ?? t('The Maker') })}</p>
             ) : (
               slots.map((slot) => {
                 const need = quote?.slots.find((s) => s.slot === slot.slot)?.grams ?? 0;
@@ -736,7 +765,7 @@ export function NewPrintPage() {
               </div>
               <Stepper label={t('copies')} value={quantity} min={1} max={20} onChange={setQuantity} />
             </div>
-            <Field label={t('Anything the owner should know? (optional)')}>
+            <Field label={t('Anything the Maker should know? (optional)')}>
               <textarea value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t("e.g. it's a gift, needed by Friday, print it upside down…")} maxLength={2000} />
             </Field>
           </section>
@@ -745,7 +774,7 @@ export function NewPrintPage() {
             quote={quote}
             loading={quoting && !quote}
             error={quoteError}
-            paymentInfo={settings.paymentInfo}
+            paymentInfo={quote?.paymentInfo ?? ''}
             spools={spools}
             agreed={agreed}
             setAgreed={setAgreed}

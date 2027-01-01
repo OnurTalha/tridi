@@ -1,6 +1,6 @@
 /**
  * Every change to a spool's grams goes through logSpool(), so the spool's history (spool_log)
- * always explains its number: prints, the owner's own prints, weighing, corrections and new rolls.
+ * always explains its number: prints, the Maker's own prints, weighing, corrections and new rolls.
  */
 import { db, nowIso } from './db.ts';
 import { LOW_STOCK_G } from '../shared/presets.ts';
@@ -19,6 +19,7 @@ export interface SpoolChange {
 }
 
 export interface SpoolChangeResult {
+  makerId: number | null;
   before: number;
   after: number;
   /** Stock (roll + spares) just dropped below the low mark. */
@@ -29,8 +30,8 @@ export interface SpoolChangeResult {
 
 /** Changes a spool's grams left and logs why. Run it inside a transaction with related writes. */
 export function logSpool(filamentId: number, kind: SpoolLogKind, change: SpoolChange): SpoolChangeResult | null {
-  const row = db.prepare('SELECT remaining, spares, spool_weight, color_name, material FROM filaments WHERE id = ?').get(filamentId) as
-    | { remaining: number; spares: number; spool_weight: number; color_name: string; material: string }
+  const row = db.prepare('SELECT maker_id, remaining, spares, spool_weight, color_name, material FROM filaments WHERE id = ?').get(filamentId) as
+    | { maker_id: number | null; remaining: number; spares: number; spool_weight: number; color_name: string; material: string }
     | undefined;
   if (!row) return null;
   const before = row.remaining;
@@ -49,6 +50,7 @@ export function logSpool(filamentId: number, kind: SpoolLogKind, change: SpoolCh
   );
   const spare = row.spares * row.spool_weight;
   return {
+    makerId: row.maker_id,
     before,
     after,
     crossedLow: before + spare >= LOW_STOCK_G && after + spare < LOW_STOCK_G,

@@ -1,11 +1,14 @@
 import { Router } from 'express';
 import { db } from '../db.ts';
-import { currentUser, endAllSessions, hashPassword, me, requireAdmin, requireUser, toUser } from '../auth.ts';
+import { endAllSessions, hashPassword, me, requireAdmin, toUser } from '../auth.ts';
 import { badRequest, bodyOf, bool, conflict, idParam, notFound, num, oneOf, optStr, str } from '../http.ts';
-import { getSettings, publicSettings, saveSettings } from '../settings.ts';
+import { getSettings, saveSettings } from '../settings.ts';
 import { languageOf, lastEmailError, sendMail, testMail } from '../notify.ts';
 import { slicerStatus } from '../slicer/index.ts';
-import type { OwnerSettings, Settings, UserSummary } from '../../shared/types.ts';
+import { syncLinks } from '../bambu.ts';
+import { failJob, rejectJob, releasePrinter } from '../jobs-service.ts';
+import { listJobs } from '../repo.ts';
+import type { JobStatus, OwnerSettings, Settings, UserSummary } from '../../shared/types.ts';
 
 export const settingsRouter = Router();
 export const usersRouter = Router();
@@ -15,8 +18,8 @@ function ownerSettings(): OwnerSettings {
   return { ...s, smtpPass: '', smtpPassSet: s.smtpPass !== '', googleClientSecret: '', googleClientSecretSet: s.googleClientSecret !== '', emailError: lastEmailError, slicer: slicerStatus() };
 }
 
-settingsRouter.get('/', requireUser, (_req, res) => {
-  res.json(currentUser(res)?.role === 'admin' ? ownerSettings() : publicSettings());
+settingsRouter.get('/', requireAdmin, (_req, res) => {
+  res.json(ownerSettings());
 });
 
 settingsRouter.post('/test-email', requireAdmin, async (_req, res) => {
@@ -32,20 +35,7 @@ settingsRouter.post('/test-email', requireAdmin, async (_req, res) => {
 settingsRouter.put('/', requireAdmin, (req, res) => {
   const b = bodyOf(req);
   const patch: Partial<Settings> = {};
-  const n = (k: keyof Settings, label: string, max = 1_000_000) => {
-    if (b[k] !== undefined) (patch as Record<string, unknown>)[k] = num(b[k], label, { min: 0, max });
-  };
   if (b.shopName !== undefined) patch.shopName = str(b.shopName, 'Name', { max: 60 });
-  if (b.announcement !== undefined) patch.announcement = optStr(b.announcement, 'Announcement', 1000);
-  if (b.paymentInfo !== undefined) patch.paymentInfo = optStr(b.paymentInfo, 'Payment info', 1000);
-  n('startupMinutes', 'Warm-up time', 120);
-  n('changeoverMinutes', 'Changeover time', 24 * 60);
-  n('electricityPrice', 'Electricity price');
-  n('baseFee', 'Base fee');
-  n('markupPct', 'Markup', 1000);
-  n('minCharge', 'Minimum charge');
-  n('roundTo', 'Round to');
-  n('wastePct', 'Waste buffer', 200);
   if (b.publicUrl !== undefined) {
     const url = optStr(b.publicUrl, 'App address', 200).replace(/\/+$/, '');
     if (url && !/^https?:\/\/[^\s/]+/i.test(url)) throw badRequest('The app address should look like http://192.168.1.20:3000');
@@ -63,7 +53,7 @@ settingsRouter.put('/', requireAdmin, (req, res) => {
   }
   if (typeof b.googleClientSecret === 'string' && b.googleClientSecret.trim() !== '') patch.googleClientSecret = b.googleClientSecret.trim().slice(0, 500);
   if (b.slicerPath !== undefined) patch.slicerPath = optStr(b.slicerPath, 'Slicer path', 500);
-  for (const k of ['smtpSecure', 'notifyOwner', 'autoTrack', 'slicerEnabled'] as const) {
+  for (const k of ['smtpSecure', 'autoTrack', 'slicerEnabled'] as const) {
     if (b[k] !== undefined) patch[k] = bool(b[k]);
   }
   saveSettings(patch);
@@ -75,11 +65,11 @@ usersRouter.get('/', requireAdmin, (_req, res) => {
     .prepare(
       `SELECT u.*,
          (SELECT COUNT(*) FROM jobs j WHERE j.user_id = u.id) AS jobs,
-         (SELECT COALESCE(SUM(price), 0) FROM jobs j WHERE j.user_id = u.id AND j.status = 'completed' AND j.paid = 0) AS unpaid
-       FROM users u ORDER BY u.role, u.name`,
+         (SELECT COUNT(*) FROM jobs j WHERE (j.user_id = u.id OR j.maker_id = u.id) AND j.status IN ('queued', 'printing')) AS open
+       FROM users u ORDER BY u.role, u.kind, u.name`,
     )
     .all();
-  const out: UserSummary[] = rows.map((r) => ({ ...toUser(r), jobs: Number(r.jobs), unpaid: Number(r.unpaid) }));
+  const out: UserSummary[] = rows.map((r) => ({ ...toUser(r), jobs: Number(r.jobs), open: Number(r.open) }));
   res.json(out);
 });
 
@@ -93,9 +83,10 @@ usersRouter.patch('/:id', requireAdmin, (req, res) => {
     const role = oneOf(b.role, 'Role', ['admin', 'user'] as const);
     if (role === 'user' && target.role === 'admin') {
       const admins = db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'admin'").get() as { c: number };
-      if (admins.c <= 1) throw conflict('There must be at least one owner account.');
+      if (admins.c <= 1) throw conflict('There must be at least one site owner.');
     }
     db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, id);
+    syncLinks(); // only the site owners' printers are connected to
   }
   if (b.password !== undefined) {
     if (typeof b.password !== 'string' || b.password.length < 6) throw badRequest('Password must be at least 6 characters.');
@@ -108,10 +99,17 @@ usersRouter.patch('/:id', requireAdmin, (req, res) => {
 usersRouter.delete('/:id', requireAdmin, (req, res) => {
   const id = idParam(req);
   if (id === me(res).id) throw conflict("You can't delete your own account.");
-  const active = db.prepare("SELECT COUNT(*) AS c FROM jobs WHERE user_id = ? AND status IN ('queued', 'printing')").get(id) as {
-    c: number;
-  };
-  if (active.c > 0) throw conflict('This person still has prints in the queue. Cancel or finish them first.');
+  // Their open requests end here: the site owner can't see other people's requests, so can't close them first.
+  const statuses: JobStatus[] = ['queued', 'printing'];
+  for (const job of listJobs({ makerId: id, statuses })) {
+    if (job.userId === id) continue;
+    const note = "The Maker's account was closed.";
+    if (job.status === 'queued') rejectJob(job, note);
+    else failJob(job, note, undefined);
+  }
+  const sent = listJobs({ userId: id, statuses });
   db.prepare('DELETE FROM users WHERE id = ?').run(id);
+  for (const job of sent) releasePrinter(job.printerId);
+  syncLinks();
   res.json({ ok: true });
 });

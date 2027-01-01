@@ -31,6 +31,7 @@ export function toUser(r: Record<string, unknown>): User {
     name: String(r.name),
     email: String(r.email),
     role: r.role === 'admin' ? 'admin' : 'user',
+    kind: r.kind === 'maker' || r.kind === 'user' ? r.kind : null,
     emailNotify: Number(r.email_notify ?? 1) === 1,
     language: isLang(r.language) ? r.language : '',
     google: !!r.google_sub,
@@ -104,8 +105,15 @@ export function requireUser(_req: Request, res: Response, next: NextFunction): v
   next();
 }
 
+/** The site owner, for what concerns the site itself. */
 export function requireAdmin(_req: Request, res: Response, next: NextFunction): void {
-  if (me(res).role !== 'admin') throw new HttpError(403, 'Only the printer owner can do this.');
+  if (me(res).role !== 'admin') throw new HttpError(403, 'Only the site owner can do this.');
+  next();
+}
+
+/** For a Maker's own printers, spools and requests. Every route behind it must also check whose they are. */
+export function requireMaker(_req: Request, res: Response, next: NextFunction): void {
+  if (me(res).kind !== 'maker') throw new HttpError(403, 'Only Makers can do this.');
   next();
 }
 

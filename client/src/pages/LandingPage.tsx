@@ -26,13 +26,13 @@ const COLOURS = [
 const EXAMPLE = { grams: '~60 g', price: `~${CURRENCY_SYMBOL}95` };
 
 /** What using the app saves people. Each of these is something the app really does. */
-const perks = (shop: string) => [
+const perks = () => [
   { Icon: IconCube, title: t('Nothing to set up'), text: t("You don't need a printer or a slicing program. The settings start out right for most things.") },
   { Icon: IconPalette, title: t('Real colours'), text: t("You pick from the filament that's on the shelf, and see an uploaded model in that colour.") },
   { Icon: IconPrice, title: t('Price before you send'), text: t('An estimate is shown while you set things up, so you can try other colours or settings first.') },
   { Icon: IconDraft, title: t('Finish it later'), text: t('Your setup is saved as you go. Close the page and pick it up again another day.') },
   { Icon: IconCheck, title: t('Checked by hand'), text: t('Someone looks at each request before it prints, and you can cancel it while it waits.') },
-  { Icon: IconLock, title: t('Your prints stay private'), text: t("Other people can't see your name or what you're printing. Only {shop} can.", { shop }) },
+  { Icon: IconLock, title: t('Your prints stay private'), text: t("Other people can't see your name or what you're printing. Only the Maker who prints it can.") },
 ];
 
 /** Two columns, with the example card over the stage's corner (styles.css switches at 900px). */
@@ -77,7 +77,7 @@ export function LandingPage() {
         <section className="landing-hero">
           <div className="landing-copy">
             <h1>{t('Send a model, get it 3D printed')}</h1>
-            <p className="landing-lead">{t('No printer to buy, no software to learn. Paste a link or upload a file, pick a colour, and {shop} prints it for you.', { shop })}</p>
+            <p className="landing-lead">{t('No printer to buy, no software to learn. Paste a link or upload a file, pick a colour, and a Maker with a 3D printer makes it for you.')}</p>
             <div className="row">
               <Link to="/register" className="btn btn-primary btn-lg">
                 {t('Create an account')}
@@ -200,7 +200,7 @@ export function LandingPage() {
         <section className="landing-perks">
           <h2>{t('Made to be easy')}</h2>
           <ul className="perks">
-            {perks(shop).map(({ Icon, title, text }) => (
+            {perks().map(({ Icon, title, text }) => (
               <li key={title}>
                 <Icon size={20} />
                 <div>
@@ -210,6 +210,16 @@ export function LandingPage() {
               </li>
             ))}
           </ul>
+        </section>
+
+        <section className="card landing-makers">
+          <div>
+            <h2>{t('Got a 3D printer?')}</h2>
+            <p className="muted">{t('Sign up as a Maker. Add your printer and the filament you have, set your own prices, and choose which requests you print.')}</p>
+          </div>
+          <Link to="/register?as=maker" className="btn btn-lg">
+            {t('Become a Maker')}
+          </Link>
         </section>
 
         <section className="card landing-end">

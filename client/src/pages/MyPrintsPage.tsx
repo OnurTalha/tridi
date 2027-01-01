@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { api, errorMessage } from '../api.ts';
-import { useSession } from '../lib/auth.tsx';
 import { useApi, useTick } from '../lib/useApi.ts';
 import { useToast } from '../lib/toast.tsx';
 import { money } from '../lib/format.ts';
@@ -11,10 +10,21 @@ import { DraftList, useDrafts } from '../components/DraftList.tsx';
 import { DRAFT_DAYS } from '../../../shared/presets.ts';
 import { Empty, Loading } from '../components/ui.tsx';
 import { IconCheck, IconDownload, IconPlus } from '../components/icons.tsx';
-import type { Job } from '../../../shared/types.ts';
+import type { Job, MakerContact } from '../../../shared/types.ts';
+
+/** What's still to pay, per Maker. Your own prints on your own printers don't count. */
+function owedPerMaker(jobs: Job[]): { maker: MakerContact; amount: number }[] {
+  const out = new Map<number, { maker: MakerContact; amount: number }>();
+  for (const { maker, userId, status, paid, price } of jobs) {
+    if (status !== 'completed' || paid || !maker || maker.id === userId || price <= 0) continue;
+    const entry = out.get(maker.id) ?? { maker, amount: 0 };
+    entry.amount += price;
+    out.set(maker.id, entry);
+  }
+  return [...out.values()];
+}
 
 export function MyPrintsPage() {
-  const { settings } = useSession();
   const toast = useToast();
   const [params] = useSearchParams();
   const newId = Number(params.get('new')) || null;
@@ -42,7 +52,7 @@ export function MyPrintsPage() {
     }
   }
 
-  /** Continue with the owner's new details, or cancel the request. */
+  /** Continue with the Maker's new details, or cancel the request. */
   async function answer(job: Job, accept: boolean) {
     if (!accept && !confirm(t('Cancel “{title}”? It will be removed from the queue.', { title: job.title }))) return;
     setBusy(job.id);
@@ -61,7 +71,7 @@ export function MyPrintsPage() {
   const list = jobs.data ?? [];
   const active = list.filter((j) => j.status === 'queued' || j.status === 'printing');
   const past = list.filter((j) => j.status !== 'queued' && j.status !== 'printing');
-  const owed = list.filter((j) => j.status === 'completed' && !j.paid).reduce((s, j) => s + j.price, 0);
+  const owed = owedPerMaker(list);
 
   return (
     <>
@@ -75,18 +85,14 @@ export function MyPrintsPage() {
         </Link>
       </div>
 
-      {owed > 0 && (
-        <div className="banner banner-owes">
+      {owed.map(({ maker, amount }) => (
+        <div className="banner banner-owes" key={maker.id}>
           <div>
-            <strong>{t('You owe {amount} for finished prints', { amount: money(owed) })}</strong>
-            {settings.paymentInfo ? (
-              <span style={{ whiteSpace: 'pre-wrap' }}>{settings.paymentInfo}</span>
-            ) : (
-              <span>{t('Settle up with the owner when you pick them up.')}</span>
-            )}
+            <strong>{t('You owe {maker} {amount} for finished prints', { maker: maker.name, amount: money(amount) })}</strong>
+            <span style={{ whiteSpace: 'pre-wrap' }}>{maker.paymentInfo || t('Settle up with {maker} when you pick them up.', { maker: maker.name })}</span>
           </div>
         </div>
-      )}
+      ))}
 
       {!!drafts.data?.length && (
         <section className="stack drafts-section">

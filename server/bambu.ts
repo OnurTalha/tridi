@@ -288,10 +288,16 @@ export class BambuLink {
 
 const links = new Map<number, BambuLink>();
 
-/** (Re)connects every printer with complete connection details; drops removed ones. */
+/**
+ * (Re)connects every printer with complete connection details; drops removed ones. Only the site owner's:
+ * the server connects over its own network, where nobody else may point it at an address.
+ */
 export function syncLinks(): void {
   const rows = db
-    .prepare("SELECT id, bambu_host, bambu_serial, bambu_access_code FROM printers WHERE active = 1 AND bambu_host != '' AND bambu_serial != '' AND bambu_access_code != ''")
+    .prepare(
+      `SELECT p.id, p.bambu_host, p.bambu_serial, p.bambu_access_code FROM printers p JOIN users u ON u.id = p.maker_id
+       WHERE p.active = 1 AND u.role = 'admin' AND p.bambu_host != '' AND p.bambu_serial != '' AND p.bambu_access_code != ''`,
+    )
     .all() as { id: number; bambu_host: string; bambu_serial: string; bambu_access_code: string }[];
   const wanted = new Map(rows.map((r) => [r.id, r]));
   for (const [id, link] of links) {

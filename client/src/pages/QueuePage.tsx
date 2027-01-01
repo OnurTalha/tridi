@@ -17,9 +17,9 @@ type Action = { kind: 'complete' | 'fail' | 'reject'; job: Job };
 export function QueuePage() {
   const toast = useToast();
   const [tab, setTab] = useState<'active' | 'history'>('active');
-  const active = useApi<Job[]>('/jobs?scope=all&status=active', { poll: 20_000 });
-  const history = useApi<Job[]>(tab === 'history' ? '/jobs?scope=all&status=history&limit=300' : null);
-  const printers = useApi<PrinterWithAvailability[]>('/printers', { poll: 20_000 });
+  const active = useApi<Job[]>('/jobs?scope=received&status=active', { poll: 20_000 });
+  const history = useApi<Job[]>(tab === 'history' ? '/jobs?scope=received&status=history&limit=300' : null);
+  const printers = useApi<PrinterWithAvailability[]>('/printers?mine=1', { poll: 20_000 });
   const unknown = useApi<UnknownPrint[]>('/jobs/unknown', { poll: 20_000 });
   const [action, setAction] = useState<Action | null>(null);
   const [correcting, setCorrecting] = useState<Job | null>(null);
@@ -49,7 +49,7 @@ export function QueuePage() {
     }
   }
 
-  /** The owner says which request a print is (null: their own print). */
+  /** The Maker says which request a print is (null: their own print). */
   async function answerUnknown(print: UnknownPrint, picked: UnknownPrint['jobs'][number] | null) {
     setBusy(true);
     try {
@@ -200,7 +200,7 @@ export function QueuePage() {
       <div className="page-header">
         <div>
           <h1>{t('Queue')}</h1>
-          <p>{t("Start, finish and track everyone's prints. Finishing a print deducts its filament from your stock.")}</p>
+          <p>{t('The prints people sent you. Finishing one deducts its filament from your stock.')}</p>
         </div>
       </div>
 

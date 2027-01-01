@@ -4,7 +4,7 @@ import { ChangeDetails } from './JobChange.tsx';
 import { IconCube, IconLink } from './icons.tsx';
 import { JOB_STATUS, clock, date, duration, grams, money, relative } from '../lib/format.ts';
 import { t, tm, tr } from '../lib/i18n.tsx';
-import type { Job } from '../../../shared/types.ts';
+import type { Job, MakerContact } from '../../../shared/types.ts';
 
 function hostOf(url: string): string {
   try {
@@ -49,6 +49,7 @@ export function JobCard({ job, showUser, actions, highlight }: { job: Job; showU
         <div className="job-meta">
           {showUser && <b className="nowrap">{job.userName}</b>}
           <span>{job.printerName ?? t('No printer')}</span>
+          {!showUser && job.maker && job.maker.id !== job.userId && <span>{job.maker.name}</span>}
           {job.quantity > 1 && <span className="fig">× {job.quantity}</span>}
           <span
             className="fig"
@@ -60,7 +61,7 @@ export function JobCard({ job, showUser, actions, highlight }: { job: Job; showU
                     ? t("MakerWorld's numbers for the {printer}", { printer: job.makerworld?.printer ?? '' })
                     : t("MakerWorld's numbers for this profile")
                   : job.estimateSource === 'owner'
-                    ? t('Checked by the owner in Bambu Studio')
+                    ? t('Checked by the Maker in Bambu Studio')
                     : t('Exact, from the slicer')
             }
           >
@@ -121,6 +122,9 @@ export function JobCard({ job, showUser, actions, highlight }: { job: Job; showU
             {tm(job.statusNote)}
           </div>
         )}
+        {!showUser && job.maker && job.maker.id !== job.userId && (job.status === 'queued' || job.status === 'printing' || (job.status === 'completed' && !job.paid)) && (
+          <MakerReach maker={job.maker} />
+        )}
         {job.notes && showUser && <div className="job-note">“{job.notes}”</div>}
         {job.makerworld ? (
           <div className="small mw-job">
@@ -146,5 +150,15 @@ export function JobCard({ job, showUser, actions, highlight }: { job: Job; showU
         {actions && <div className="job-actions">{actions}</div>}
       </div>
     </article>
+  );
+}
+
+/** How to reach the Maker, for as long as there's something to arrange. */
+function MakerReach({ maker }: { maker: MakerContact }) {
+  if (!maker.contact) return null;
+  return (
+    <div className="job-note">
+      <b>{t('Reach {name}:', { name: maker.name })}</b> {maker.contact}
+    </div>
   );
 }

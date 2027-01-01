@@ -72,29 +72,32 @@ export function matchTrays(trays: AmsTray[], spools: SpoolLite[]): AmsTray[] {
   }));
 }
 
-function activeSpools(): SpoolLite[] {
-  return db.prepare('SELECT id, material, brand, color_hex, color_name, rfid FROM filaments WHERE active = 1').all() as unknown as SpoolLite[];
+/** The spools a printer can be loaded with: its Maker's. */
+function spoolsFor(printerId: number): SpoolLite[] {
+  return db
+    .prepare(
+      `SELECT id, material, brand, color_hex, color_name, rfid FROM filaments
+       WHERE active = 1 AND maker_id = (SELECT maker_id FROM printers WHERE id = ?)`,
+    )
+    .all(printerId) as unknown as SpoolLite[];
 }
 
 /** Live status with trays matched to inventory. */
-export function liveWithMatches(printerId: number, spools: SpoolLite[] = activeSpools()): PrinterLive | null {
+export function liveWithMatches(printerId: number): PrinterLive | null {
   const live = liveFor(printerId);
   if (!live) return null;
-  return { ...live, trays: matchTrays(live.trays, spools) };
+  return { ...live, trays: matchTrays(live.trays, spoolsFor(printerId)) };
 }
 
-function livePrinters(): { id: number; name: string }[] {
-  return db.prepare("SELECT id, name FROM printers WHERE active = 1 AND bambu_host != '' ORDER BY id").all() as { id: number; name: string }[];
+function livePrinters(): { id: number; name: string; maker_id: number }[] {
+  return db.prepare("SELECT id, name, maker_id FROM printers WHERE active = 1 AND bambu_host != '' ORDER BY id").all() as { id: number; name: string; maker_id: number }[];
 }
 
 /** Spool id -> "A1 · Slot 2" for every spool currently loaded in a connected printer. */
 export function loadedSpools(): Map<number, string> {
   const out = new Map<number, string>();
-  const printers = livePrinters();
-  if (!printers.length) return out;
-  const spools = activeSpools();
-  for (const p of printers) {
-    const live = liveWithMatches(p.id, spools);
+  for (const p of livePrinters()) {
+    const live = liveWithMatches(p.id);
     if (!live?.connected) continue;
     for (const t of live.trays) if (t.filamentId !== null && !out.has(t.filamentId)) out.set(t.filamentId, `${p.name} · ${t.label}`);
   }
@@ -113,21 +116,21 @@ function densityFor(material: string): number {
   return MATERIAL_PRESETS.find((m) => m.name.toUpperCase() === base)?.density ?? 1.24;
 }
 
-/** Price per kg of the latest spool of this material and brand, else this material, else any spool. */
-function priceFor(material: string, brand: string): number | null {
+/** Price per kg of the Maker's latest spool of this material and brand, else this material, else any spool. */
+function priceFor(makerId: number, material: string, brand: string): number | null {
   const q = (where: string, ...args: string[]) =>
-    (db.prepare(`SELECT cost_per_kg AS p FROM filaments WHERE cost_per_kg > 0 ${where} ORDER BY id DESC LIMIT 1`).get(...args) as { p: number } | undefined)?.p;
+    (db.prepare(`SELECT cost_per_kg AS p FROM filaments WHERE maker_id = ? AND cost_per_kg > 0 ${where} ORDER BY id DESC LIMIT 1`).get(makerId, ...args) as { p: number } | undefined)?.p;
   return q('AND lower(material) = lower(?) AND lower(brand) = lower(?)', material, brand) ?? q('AND lower(material) = lower(?)', material) ?? q('') ?? null;
 }
 
-/** Every spool loaded in a connected printer, with whether it's already in the inventory. */
-export function amsCandidates(): AmsCandidate[] {
-  const spools = activeSpools();
-  const skipped = new Set((db.prepare('SELECT key FROM ams_skipped').all() as { key: string }[]).map((r) => r.key));
+/** Every spool loaded in one of this Maker's connected printers, with whether it's already in their inventory. */
+export function amsCandidates(makerId: number): AmsCandidate[] {
+  const skipped = new Set((db.prepare('SELECT key FROM ams_skipped WHERE maker_id = ?').all(makerId) as { key: string }[]).map((r) => r.key));
   const out: AmsCandidate[] = [];
   for (const p of livePrinters()) {
-    const live = liveFor(p.id);
+    const live = p.maker_id === makerId ? liveFor(p.id) : null;
     if (!live?.connected) continue;
+    const spools = spoolsFor(p.id);
     const trays = live.trays.filter((t) => t.type && t.color);
     const pairs = pairTrays(trays, spools);
     trays.forEach((t, i) => {
@@ -156,7 +159,7 @@ export function amsCandidates(): AmsCandidate[] {
           colorHex: t.color!,
           spoolWeight,
           remaining: t.remain !== null ? Math.round((spoolWeight * t.remain) / 100) : spoolWeight,
-          costPerKg: priceFor(material, brand),
+          costPerKg: priceFor(makerId, material, brand),
           density: densityFor(material),
         },
       });

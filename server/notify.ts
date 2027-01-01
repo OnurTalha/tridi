@@ -4,7 +4,7 @@
  */
 import { createTransport } from 'nodemailer';
 import { db } from './db.ts';
-import { getSettings } from './settings.ts';
+import { getMakerSettings, getSettings } from './settings.ts';
 import { CURRENCY } from '../shared/presets.ts';
 import { formatDuration, isLang, localeOf, translate, translateMessage, type Lang, type Vars } from '../shared/i18n.ts';
 import type { Job, Settings } from '../shared/types.ts';
@@ -146,13 +146,17 @@ function requester(job: Job): Recipient | null {
   return r && r.email_notify === 1 ? toRecipient(r) : null;
 }
 
-function owners(exceptUserId?: number): Recipient[] {
-  if (!getSettings().notifyOwner) return [];
-  const rows = db
-    .prepare("SELECT email, name, language FROM users WHERE role = 'admin' AND email_notify = 1 AND id != ?")
-    .all(exceptUserId ?? -1) as { email: string; name: string; language: string }[];
-  return rows.map(toRecipient);
+/** The Maker, unless they turned these emails off. */
+function maker(id: number | null | undefined): Recipient | null {
+  if (!id || !getMakerSettings(id).notifyOwner) return null;
+  const r = db.prepare('SELECT email, name, language FROM users WHERE id = ? AND email_notify = 1').get(id) as
+    | { email: string; name: string; language: string }
+    | undefined;
+  return r ? toRecipient(r) : null;
 }
+
+/** The request's Maker, except for what they did themselves as the person who sent it. */
+const otherMaker = (job: Job) => (job.maker?.id === job.userId ? null : maker(job.maker?.id));
 
 /** The language of a user (for emails sent outside a notification, e.g. the test email). */
 export function languageOf(userId: number): Lang {
@@ -178,30 +182,32 @@ function forLang(lang: Lang) {
 }
 
 const first = (name: string) => name.trim().split(/\s+/)[0];
+/** The Maker's name as other people see it. */
+const nameOf = (job: Job, lang: Lang) => job.maker?.name ?? translate(lang, 'The Maker');
 const colours = (job: Job) => job.filaments.map((f) => `${f.colorName} ${f.material}`).join(', ');
 
 // ---------- events ----------
 
 export function notifyRequested(job: Job): void {
-  for (const o of owners(job.userId)) {
-    const { tx, money, hm } = forLang(o.lang);
-    fireAndForget({
-      to: o.email,
-      lang: o.lang,
-      subject: tx('New print request: {title} (from {name})', { title: job.title, name: job.userName }),
-      heading: tx('{name} sent a print request', { name: job.userName }),
-      lines: [tx('“{title}” is waiting in your queue.', { title: job.title })],
-      facts: [
-        [tx('Printer'), job.printerName ?? '—'],
-        [tx('Copies'), String(job.quantity)],
-        [tx('Time'), hm(job.estTimeS)],
-        [tx('Filament'), `${Math.round(job.estGrams)} g · ${colours(job)}`],
-        [tx('Price'), money(job.price)],
-      ],
-      note: job.notes || undefined,
-      button: { label: tx('Open the queue'), path: '/queue' },
-    });
-  }
+  const m = otherMaker(job);
+  if (!m) return;
+  const { tx, money, hm } = forLang(m.lang);
+  fireAndForget({
+    to: m.email,
+    lang: m.lang,
+    subject: tx('New print request: {title} (from {name})', { title: job.title, name: job.userName }),
+    heading: tx('{name} sent a print request', { name: job.userName }),
+    lines: [tx('“{title}” is waiting in your queue.', { title: job.title })],
+    facts: [
+      [tx('Printer'), job.printerName ?? '—'],
+      [tx('Copies'), String(job.quantity)],
+      [tx('Time'), hm(job.estTimeS)],
+      [tx('Filament'), `${Math.round(job.estGrams)} g · ${colours(job)}`],
+      [tx('Price'), money(job.price)],
+    ],
+    note: job.notes || undefined,
+    button: { label: tx('Open the queue'), path: '/queue' },
+  });
 }
 
 /** "19 h 14 min → 13 h 4 min", or just the value when it stays the same. */
@@ -222,7 +228,7 @@ export function notifyChange(job: Job, onFail: () => void): boolean {
     subject: tx('New details for your print: {title}', { title: job.title }),
     heading: tx('Hi {name}, your print has new details', { name: first(r.name) }),
     lines: [
-      tx('The owner prepared “{title}” for printing and the details differ from what you agreed to.', { title: job.title }),
+      tx('{maker} prepared “{title}” for printing and the details differ from what you agreed to.', { maker: nameOf(job, r.lang), title: job.title }),
       tx('It won’t be printed until you say whether to continue.'),
     ],
     facts: [
@@ -249,7 +255,7 @@ export function notifyChangeWithdrawn(job: Job): void {
     lang: r.lang,
     subject: tx('Your print goes on as agreed: {title}', { title: job.title }),
     heading: tx('Your print goes on as agreed'),
-    lines: [tx('The owner took back the new details for “{title}”. You don’t need to do anything.', { title: job.title })],
+    lines: [tx('{maker} took back the new details for “{title}”. You don’t need to do anything.', { maker: nameOf(job, r.lang), title: job.title })],
     facts: [
       [tx('Time'), hm(job.estTimeS)],
       [tx('Filament'), `${Math.round(job.estGrams)} g`],
@@ -259,27 +265,27 @@ export function notifyChangeWithdrawn(job: Job): void {
   });
 }
 
-/** Tells the owners what the person decided. */
+/** Tells the Maker what the person decided. */
 export function notifyChangeAnswered(job: Job, accepted: boolean): void {
-  for (const o of owners(job.userId)) {
-    const { tx, money, hm } = forLang(o.lang);
-    const v = { name: job.userName, title: job.title };
-    fireAndForget({
-      to: o.email,
-      lang: o.lang,
-      subject: accepted ? tx('{name} accepted the new details: {title}', v) : tx('{name} cancelled after the new details: {title}', v),
-      heading: accepted ? tx('{name} accepted the new details', v) : tx('{name} cancelled the request', v),
-      lines: [accepted ? tx('“{title}” is ready to be printed.', v) : tx('{name} didn’t want “{title}” with the new details, so it left the queue.', v)],
-      facts: accepted
-        ? [
-            [tx('Time'), hm(job.estTimeS)],
-            [tx('Filament'), `${Math.round(job.estGrams)} g`],
-            [tx('Price'), money(job.price)],
-          ]
-        : undefined,
-      button: { label: tx('Open the queue'), path: '/queue' },
-    });
-  }
+  const m = otherMaker(job);
+  if (!m) return;
+  const { tx, money, hm } = forLang(m.lang);
+  const v = { name: job.userName, title: job.title };
+  fireAndForget({
+    to: m.email,
+    lang: m.lang,
+    subject: accepted ? tx('{name} accepted the new details: {title}', v) : tx('{name} cancelled after the new details: {title}', v),
+    heading: accepted ? tx('{name} accepted the new details', v) : tx('{name} cancelled the request', v),
+    lines: [accepted ? tx('“{title}” is ready to be printed.', v) : tx('{name} didn’t want “{title}” with the new details, so it left the queue.', v)],
+    facts: accepted
+      ? [
+          [tx('Time'), hm(job.estTimeS)],
+          [tx('Filament'), `${Math.round(job.estGrams)} g`],
+          [tx('Price'), money(job.price)],
+        ]
+      : undefined,
+    button: { label: tx('Open the queue'), path: '/queue' },
+  });
 }
 
 export function notifyStarted(job: Job, readyAt: string | null): void {
@@ -303,7 +309,7 @@ export function notifyStarted(job: Job, readyAt: string | null): void {
 export function notifyCompleted(job: Job): void {
   const r = requester(job);
   if (!r) return;
-  const { paymentInfo } = getSettings();
+  const { paymentInfo = '', contact = '' } = job.maker ?? {};
   const { tx, note, money } = forLang(r.lang);
   fireAndForget({
     to: r.email,
@@ -312,7 +318,10 @@ export function notifyCompleted(job: Job): void {
     heading: tx('Your print is ready'),
     lines: [tx('“{title}” has finished printing.', { title: job.title }), ...(job.statusNote ? [note(job.statusNote)] : [])],
     facts: [[tx('Price'), money(job.price)]],
-    note: paymentInfo ? tx('How to pay: {info}', { info: paymentInfo }) : undefined,
+    note:
+      [paymentInfo && tx('How to pay: {info}', { info: paymentInfo }), contact && tx('How to reach {name}: {info}', { name: nameOf(job, r.lang), info: contact })]
+        .filter(Boolean)
+        .join('\n') || undefined,
     button: { label: tx('See your prints'), path: '/prints' },
   });
 }
@@ -326,41 +335,33 @@ export function notifyFailed(job: Job, byPrinter: boolean): void {
       lang: r.lang,
       subject: tx("Your print didn't work out: {title}", { title: job.title }),
       heading: tx('Your print failed'),
-      lines: [tx("Sorry, “{title}” didn't finish. The owner can put it back in the queue.", { title: job.title })],
+      lines: [tx("Sorry, “{title}” didn't finish. {maker} can put it back in the queue.", { title: job.title, maker: nameOf(job, r.lang) })],
       note: job.statusNote ? note(job.statusNote) : undefined,
       button: { label: tx('See your prints'), path: '/prints' },
     });
   }
-  if (byPrinter) {
-    for (const o of owners()) {
-      const { tx, note } = forLang(o.lang);
-      fireAndForget({
-        to: o.email,
-        lang: o.lang,
-        subject: tx('{printer} stopped: {title}', { printer: job.printerName ?? tx('Printer'), title: job.title }),
-        heading: tx("The printer stopped {name}'s print", { name: job.userName }),
-        lines: [tx('“{title}” was marked as failed automatically. Requeue it from History if you want to retry.', { title: job.title })],
-        note: job.statusNote ? note(job.statusNote) : undefined,
-        button: { label: tx('Open the queue'), path: '/queue' },
-      });
-    }
-  }
+  if (byPrinter) notifyStopped(job, '“{title}” was marked as failed automatically. Requeue it from History if you want to retry.');
 }
 
-/** Only the owner hears about a stopped plate: the request goes on. */
+/** Tells the Maker that the printer stopped a request's print, and what that means. */
+function notifyStopped(job: Job, line: string): void {
+  const m = maker(job.maker?.id);
+  if (!m) return;
+  const { tx, note } = forLang(m.lang);
+  fireAndForget({
+    to: m.email,
+    lang: m.lang,
+    subject: tx('{printer} stopped: {title}', { printer: job.printerName ?? tx('Printer'), title: job.title }),
+    heading: tx("The printer stopped {name}'s print", { name: job.userName }),
+    lines: [tx(line, { title: job.title })],
+    note: job.statusNote ? note(job.statusNote) : undefined,
+    button: { label: tx('Open the queue'), path: '/queue' },
+  });
+}
+
+/** Only the Maker hears about a stopped plate: the request goes on. */
 export function notifyPlateStopped(job: Job): void {
-  for (const o of owners()) {
-    const { tx, note } = forLang(o.lang);
-    fireAndForget({
-      to: o.email,
-      lang: o.lang,
-      subject: tx('{printer} stopped: {title}', { printer: job.printerName ?? tx('Printer'), title: job.title }),
-      heading: tx("The printer stopped {name}'s print", { name: job.userName }),
-      lines: [tx('One plate of “{title}” didn’t finish. The request stays open: print that plate again, or mark it as failed in the queue.', { title: job.title })],
-      note: job.statusNote ? note(job.statusNote) : undefined,
-      button: { label: tx('Open the queue'), path: '/queue' },
-    });
-  }
+  notifyStopped(job, 'One plate of “{title}” didn’t finish. The request stays open: print that plate again, or mark it as failed in the queue.');
 }
 
 export function notifyRejected(job: Job): void {
@@ -372,25 +373,25 @@ export function notifyRejected(job: Job): void {
     lang: r.lang,
     subject: tx('Print request declined: {title}', { title: job.title }),
     heading: tx('Your print request was declined'),
-    lines: [tx("The owner couldn't take on “{title}”.", { title: job.title })],
+    lines: [tx("{maker} couldn't take on “{title}”.", { maker: nameOf(job, r.lang), title: job.title })],
     note: job.statusNote ? tx('Reason: {reason}', { reason: job.statusNote }) : undefined,
     button: { label: tx('See your prints'), path: '/prints' },
   });
 }
 
-export function notifyLowStock(spool: { colorName: string; material: string; remaining: number }): void {
-  for (const o of owners()) {
-    const { tx } = forLang(o.lang);
-    const name = `${spool.colorName} ${spool.material}`;
-    fireAndForget({
-      to: o.email,
-      lang: o.lang,
-      subject: tx('Running low: {spool}', { spool: name }),
-      heading: tx('A spool is running low'),
-      lines: [tx('{spool} has about {grams} g left.', { spool: name, grams: Math.max(0, Math.round(spool.remaining)) })],
-      button: { label: tx('Open filament'), path: '/filament' },
-    });
-  }
+export function notifyLowStock(spool: { makerId: number | null; colorName: string; material: string; after: number }): void {
+  const m = maker(spool.makerId);
+  if (!m) return;
+  const { tx } = forLang(m.lang);
+  const name = `${spool.colorName} ${spool.material}`;
+  fireAndForget({
+    to: m.email,
+    lang: m.lang,
+    subject: tx('Running low: {spool}', { spool: name }),
+    heading: tx('A spool is running low'),
+    lines: [tx('{spool} has about {grams} g left.', { spool: name, grams: Math.max(0, Math.round(spool.after)) })],
+    button: { label: tx('Open filament'), path: '/filament' },
+  });
 }
 
 /** The "Save & send me a test email" button in Settings. */

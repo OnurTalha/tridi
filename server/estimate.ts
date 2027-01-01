@@ -1,6 +1,7 @@
 import type {
   CostBreakdown,
   Filament,
+  MakerSettings,
   ModelAnalysis,
   Printer,
   PrinterAvailability,
@@ -8,7 +9,6 @@ import type {
   Quote,
   QuoteIssue,
   QuoteSlot,
-  Settings,
   SlicedInfo,
 } from '../shared/types.ts';
 import { platesFor } from '../shared/plates.ts';
@@ -52,7 +52,8 @@ export interface QuoteContext {
   quantity: number;
   /** Chosen spool for each slot of the model. */
   slotFilaments: Map<number, Filament | null>;
-  app: Settings;
+  /** The settings of the printer's Maker. */
+  app: MakerSettings;
   /** Exact numbers from server-side slicing, when ready. */
   slicerResult?: SlicedInfo | null;
   slicing: Quote['slicing'];
@@ -265,12 +266,12 @@ export function computeQuote(ctx: QuoteContext): Quote {
     });
   }
   if (mw) {
-    if (version) issues.push({ level: 'info', message: `Time and filament are MakerWorld's numbers for this profile on the ${version.printer}. The printer's owner may correct them before printing.` });
+    if (version) issues.push({ level: 'info', message: `Time and filament are MakerWorld's numbers for this profile on the ${version.printer}. The Maker may correct them before printing.` });
     else if (!approximate) issues.push({ level: 'info', message: "Time and filament are MakerWorld's numbers for this profile." });
     const bed = mw.printer ? BAMBU_BEDS[modelKey(mw.printer)] : undefined;
     // MakerWorld only has numbers for printers it fits on.
     if (!version && bed && (bed[0] > printer.buildX || bed[1] > printer.buildY || bed[2] > printer.buildZ)) {
-      issues.push({ level: 'warning', message: `This profile was made for the ${mw.printer}, which has a bigger build area than ${printer.name}. The owner will check that it fits.` });
+      issues.push({ level: 'warning', message: `This profile was made for the ${mw.printer}, which has a bigger build area than ${printer.name}. The Maker will check that it fits.` });
     }
     if (mw.needsPurchase) issues.push({ level: 'warning', message: 'This model has to be bought on MakerWorld before it can be printed.' });
   }
@@ -297,6 +298,7 @@ export function computeQuote(ctx: QuoteContext): Quote {
     cost,
     startAt,
     endAt,
+    paymentInfo: app.paymentInfo,
     issues,
     canSubmit: !issues.some((i) => i.level === 'error'),
   };
@@ -304,11 +306,11 @@ export function computeQuote(ctx: QuoteContext): Quote {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-/** What some filament costs, with the owner's allowance for waste. */
-export const filamentCost = (grams: number, costPerKg: number, app: Settings) => (grams / 1000) * costPerKg * (1 + app.wastePct / 100);
+/** What some filament costs, with the Maker's allowance for waste. */
+export const filamentCost = (grams: number, costPerKg: number, app: MakerSettings) => (grams / 1000) * costPerKg * (1 + app.wastePct / 100);
 
 /** The price of a print, from what its filament costs and how long it takes. Without a printer, its electricity and hours aren't counted. */
-export function costOf(material: number, timeS: number, printer: Printer | null, app: Settings): CostBreakdown {
+export function costOf(material: number, timeS: number, printer: Printer | null, app: MakerSettings): CostBreakdown {
   const hours = timeS / 3600;
   const electricity = ((printer?.powerWatts ?? 0) / 1000) * hours * app.electricityPrice;
   const machine = hours * (printer?.hourlyRate ?? 0);

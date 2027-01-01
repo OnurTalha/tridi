@@ -1,6 +1,6 @@
-import { Router } from 'express';
+import { Router, type Response } from 'express';
 import { db, tx } from '../db.ts';
-import { currentUser, requireAdmin, requireUser } from '../auth.ts';
+import { me, requireMaker, requireUser } from '../auth.ts';
 import { badRequest, bodyOf, bool, HttpError, idParam, notFound, num, optStr, setClause, str, type Body } from '../http.ts';
 import { getFilament, listFilaments } from '../repo.ts';
 import { amsCandidates } from '../ams.ts';
@@ -43,9 +43,9 @@ function readFilament(b: Body, creating: boolean) {
 }
 
 /** Inserts a spool and logs it as added, with its grams left. */
-function insertSpool(fields: ReturnType<typeof readFilament> & { rfid?: string }): number {
+function insertSpool(makerId: number, fields: ReturnType<typeof readFilament> & { rfid?: string }): number {
   const remaining = fields.remaining ?? fields.spool_weight ?? 1000;
-  const { sql, values } = setClause({ ...fields, remaining: 0 });
+  const { sql, values } = setClause({ maker_id: makerId, ...fields, remaining: 0 });
   const cols = sql.split(', ').map((s) => s.replace(' = ?', ''));
   const r = db.prepare(`INSERT INTO filaments (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).run(...values);
   const id = Number(r.lastInsertRowid);
@@ -53,61 +53,64 @@ function insertSpool(fields: ReturnType<typeof readFilament> & { rfid?: string }
   return id;
 }
 
-function requireSpool(id: number) {
+/** A Maker's own spool. */
+function requireSpool(id: number, res: Response) {
   const f = getFilament(id);
-  if (!f) throw notFound('Spool not found.');
+  if (!f || f.makerId !== me(res).id) throw notFound('Spool not found.');
   return f;
 }
 
+/** Every Maker's spools, or with ?mine=1 the signed-in Maker's own (&all=1: archived ones too). */
 filamentsRouter.get('/', requireUser, (req, res) => {
-  const isAdmin = currentUser(res)?.role === 'admin';
-  const list = listFilaments(isAdmin && req.query.all === '1');
-  // Spool prices and shops are the owner's business; users see the final price in their quote.
-  res.json(isAdmin ? list : list.map((f) => ({ ...f, costPerKg: 0, shopUrl: '' })));
+  const { id } = me(res);
+  const list = req.query.mine === '1' ? listFilaments({ makerId: id, archived: req.query.all === '1' }) : listFilaments();
+  // What a spool cost, where it's from and the notes on it are its Maker's business; others see the final price in their quote.
+  res.json(list.map((f) => (f.makerId === id ? f : { ...f, costPerKg: 0, shopUrl: '', notes: '' })));
 });
 
-filamentsRouter.post('/', requireAdmin, (req, res) => {
+filamentsRouter.post('/', requireMaker, (req, res) => {
   const fields = readFilament(bodyOf(req), true);
-  const id = tx(() => insertSpool(fields));
+  const id = tx(() => insertSpool(me(res).id, fields));
   res.status(201).json(getFilament(id));
 });
 
-// ---------- the owner's own prints ----------
+// ---------- the Maker's own prints ----------
 
 /** Own prints the printer is running or has finished, waiting to be counted. */
-filamentsRouter.get('/runs', requireAdmin, (_req, res) => {
-  res.json(pendingRuns());
+filamentsRouter.get('/runs', requireMaker, (_req, res) => {
+  res.json(pendingRuns(me(res).id));
 });
 
 /** Takes the counted grams off the spools: { items: [{ filamentId, grams }] }. */
-filamentsRouter.post('/runs/:id/count', requireAdmin, (req, res) => {
+filamentsRouter.post('/runs/:id/count', requireMaker, (req, res) => {
   const b = bodyOf(req);
-  countRun(idParam(req), Array.isArray(b.items) ? b.items.filter((x): x is Body => !!x && typeof x === 'object') : []);
+  countRun(me(res).id, idParam(req), Array.isArray(b.items) ? b.items.filter((x): x is Body => !!x && typeof x === 'object') : []);
   res.json({ ok: true });
 });
 
-filamentsRouter.post('/runs/:id/skip', requireAdmin, (req, res) => {
-  skipRun(idParam(req));
+filamentsRouter.post('/runs/:id/skip', requireMaker, (req, res) => {
+  skipRun(me(res).id, idParam(req));
   res.json({ ok: true });
 });
 
 // ---------- import from the AMS ----------
 
-/** Spools loaded in connected printers' AMS, and whether each is already in the inventory. */
-filamentsRouter.get('/ams', requireAdmin, (_req, res) => {
-  res.json(amsCandidates());
+/** Spools loaded in the AMS of their connected printers, and whether each is already in the inventory. */
+filamentsRouter.get('/ams', requireMaker, (_req, res) => {
+  res.json(amsCandidates(me(res).id));
 });
 
 const RFID_KEY = /^rfid:([0-9A-F]{32})$/;
 const listOf = (v: unknown): Body[] => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object') : []);
 
 /**
- * Saves the owner's answers for AMS spools:
+ * Saves the Maker's answers for AMS spools:
  *  add:  [{ key, material, brand, colorName, colorHex, spoolWeight, remaining, costPerKg, density }]
  *  link: [{ key, filamentId }]  a tagged spool is this (untagged) inventory spool: remember its tag
  *  skip: [key]                  don't ask about this spool again
  */
-filamentsRouter.post('/ams/import', requireAdmin, (req, res) => {
+filamentsRouter.post('/ams/import', requireMaker, (req, res) => {
+  const makerId = me(res).id;
   const b = bodyOf(req);
   const add = listOf(b.add);
   const link = listOf(b.link);
@@ -119,39 +122,39 @@ filamentsRouter.post('/ams/import', requireAdmin, (req, res) => {
       if (fields.cost_per_kg === undefined) throw badRequest(`Enter the price per kg for ${fields.color_name}.`);
       const rfid = RFID_KEY.exec(key)?.[1] ?? '';
       if (rfid) {
-        const taken = db.prepare('SELECT color_name AS name FROM filaments WHERE rfid = ? AND active = 1').get(rfid) as { name: string } | undefined;
+        const taken = db.prepare('SELECT color_name AS name FROM filaments WHERE maker_id = ? AND rfid = ? AND active = 1').get(makerId, rfid) as { name: string } | undefined;
         if (taken) throw new HttpError(409, `${taken.name} is already in your inventory.`);
-        db.prepare("UPDATE filaments SET rfid = '' WHERE rfid = ?").run(rfid); // an archived copy gives up its tag
+        db.prepare("UPDATE filaments SET rfid = '' WHERE maker_id = ? AND rfid = ?").run(makerId, rfid); // an archived copy gives up its tag
       }
-      insertSpool({ ...fields, rfid });
-      db.prepare('DELETE FROM ams_skipped WHERE key = ?').run(key);
+      insertSpool(makerId, { ...fields, rfid });
+      db.prepare('DELETE FROM ams_skipped WHERE maker_id = ? AND key = ?').run(makerId, key);
     }
     for (const item of link) {
       const rfid = RFID_KEY.exec(str(item.key, 'Key', { max: 200 }))?.[1];
       const id = num(item.filamentId, 'Spool', { int: true, min: 1 });
       if (!rfid) throw badRequest('Only spools with a Bambu tag can be linked.');
-      if (!getFilament(id)) throw notFound('Spool not found.');
-      db.prepare("UPDATE filaments SET rfid = '' WHERE rfid = ?").run(rfid);
+      requireSpool(id, res);
+      db.prepare("UPDATE filaments SET rfid = '' WHERE maker_id = ? AND rfid = ?").run(makerId, rfid);
       db.prepare('UPDATE filaments SET rfid = ? WHERE id = ?').run(rfid, id);
     }
-    const ins = db.prepare('INSERT OR IGNORE INTO ams_skipped (key) VALUES (?)');
-    for (const key of skip) ins.run(key);
+    const ins = db.prepare('INSERT OR IGNORE INTO ams_skipped (maker_id, key) VALUES (?, ?)');
+    for (const key of skip) ins.run(makerId, key);
   });
   res.json({ added: add.length, linked: link.length, skipped: skip.length });
 });
 
 // ---------- one spool ----------
 
-filamentsRouter.get('/:id/log', requireAdmin, (req, res) => {
+filamentsRouter.get('/:id/log', requireMaker, (req, res) => {
   const id = idParam(req);
-  requireSpool(id);
+  requireSpool(id, res);
   res.json(spoolLog(id));
 });
 
 /** Sets grams left from a kitchen scale: { gross, emptyWeight }. The empty weight is remembered. */
-filamentsRouter.post('/:id/weigh', requireAdmin, (req, res) => {
+filamentsRouter.post('/:id/weigh', requireMaker, (req, res) => {
   const id = idParam(req);
-  requireSpool(id);
+  requireSpool(id, res);
   const b = bodyOf(req);
   const gross = num(b.gross, 'Weight on the scale', { min: 0, max: 20000 });
   const empty = num(b.emptyWeight, 'Empty spool', { min: 0, max: 5000 });
@@ -163,10 +166,10 @@ filamentsRouter.post('/:id/weigh', requireAdmin, (req, res) => {
   res.json(getFilament(id));
 });
 
-/** Filament used outside the app (the owner's own print): { grams, note }. */
-filamentsRouter.post('/:id/use', requireAdmin, (req, res) => {
+/** Filament used outside the app (the Maker's own print): { grams, note }. */
+filamentsRouter.post('/:id/use', requireMaker, (req, res) => {
   const id = idParam(req);
-  requireSpool(id);
+  requireSpool(id, res);
   const b = bodyOf(req);
   const grams = num(b.grams, 'Grams used', { min: 0.1, max: 20000 });
   tx(() => logSpool(id, 'own', { delta: -grams, note: optStr(b.note, 'Note', 200) }));
@@ -174,9 +177,9 @@ filamentsRouter.post('/:id/use', requireAdmin, (req, res) => {
 });
 
 /** The roll ran out and a full one goes on: { fromSpare, costPerKg? }. */
-filamentsRouter.post('/:id/new-roll', requireAdmin, (req, res) => {
+filamentsRouter.post('/:id/new-roll', requireMaker, (req, res) => {
   const id = idParam(req);
-  const f = requireSpool(id);
+  const f = requireSpool(id, res);
   const b = bodyOf(req);
   const fromSpare = bool(b.fromSpare);
   if (fromSpare && f.spares < 1) throw badRequest('There are no spare rolls left.');
@@ -193,9 +196,9 @@ filamentsRouter.post('/:id/new-roll', requireAdmin, (req, res) => {
   res.json(getFilament(id));
 });
 
-filamentsRouter.patch('/:id', requireAdmin, (req, res) => {
+filamentsRouter.patch('/:id', requireMaker, (req, res) => {
   const id = idParam(req);
-  const before = requireSpool(id);
+  const before = requireSpool(id, res);
   const { remaining, ...fields } = readFilament(bodyOf(req), false);
   const { sql, values } = setClause(fields);
   tx(() => {
@@ -205,9 +208,9 @@ filamentsRouter.patch('/:id', requireAdmin, (req, res) => {
   res.json(getFilament(id));
 });
 
-filamentsRouter.delete('/:id', requireAdmin, (req, res) => {
+filamentsRouter.delete('/:id', requireMaker, (req, res) => {
   const id = idParam(req);
-  requireSpool(id);
+  requireSpool(id, res);
   const used = db.prepare('SELECT COUNT(*) AS c FROM job_filaments WHERE filament_id = ?').get(id) as { c: number };
   // Spools referenced by jobs are archived so history keeps its colours.
   if (used.c > 0) db.prepare('UPDATE filaments SET active = 0 WHERE id = ?').run(id);

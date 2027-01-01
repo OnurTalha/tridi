@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { db } from './db.ts';
 import { UPLOAD_DIR } from './config.ts';
+import { getMakerSettings } from './settings.ts';
 import { computeSchedule, type Schedule } from './schedule.ts';
 import { loadedSpools } from './ams.ts';
 import { usageBySpool } from './spools.ts';
@@ -13,6 +14,8 @@ import type {
   JobChange,
   JobFilament,
   JobStatus,
+  MakerContact,
+  MakerInfo,
   ModelAnalysis,
   ModelFormat,
   Printer,
@@ -37,11 +40,32 @@ const textOrNull = (v: unknown) => (v === null || v === undefined ? null : Strin
 
 export const uploadDir = (id: string) => path.join(UPLOAD_DIR, id);
 
+// ---------- makers ----------
+
+/** What the people who sent this Maker a request can see of them. */
+export function getMakerContact(id: number): MakerContact | null {
+  const r = db.prepare('SELECT name FROM users WHERE id = ?').get(id);
+  if (!r) return null;
+  const s = getMakerSettings(id);
+  // Nobody's full name is shown unless they typed it there.
+  return { id, name: s.makerName || text(r.name).split(/\s+/)[0], note: s.announcement, contact: s.contact, paymentInfo: s.paymentInfo };
+}
+
+/** What everyone signed in can see of a Maker. */
+export function getMaker(id: number): MakerInfo | null {
+  const m = getMakerContact(id);
+  return m && { id: m.id, name: m.name, note: m.note };
+}
+
 // ---------- printers ----------
 
-export function toPrinter(r: Row): Printer {
+/** For printers and spools that can be printed with: in use, and their owner (still) is a Maker. */
+const IN_SERVICE = "active = 1 AND maker_id IN (SELECT id FROM users WHERE kind = 'maker')";
+
+function toPrinter(r: Row): Printer {
   return {
     id: num(r.id),
+    makerId: num(r.maker_id),
     name: text(r.name),
     model: text(r.model),
     status: text(r.status) as PrinterStatus,
@@ -64,14 +88,25 @@ export function toPrinter(r: Row): Printer {
   };
 }
 
-export function listPrinters(includeInactive = false): Printer[] {
-  const rows = db.prepare(`SELECT * FROM printers ${includeInactive ? '' : 'WHERE active = 1'} ORDER BY id`).all();
+/** Every printer that takes requests, or one Maker's. */
+export function listPrinters(makerId?: number): Printer[] {
+  const rows =
+    makerId === undefined
+      ? db.prepare(`SELECT * FROM printers WHERE ${IN_SERVICE} ORDER BY id`).all()
+      : db.prepare(`SELECT * FROM printers WHERE ${IN_SERVICE} AND maker_id = ? ORDER BY id`).all(makerId);
   return rows.map(toPrinter);
 }
 
 export function getPrinter(id: number): Printer | null {
   const r = db.prepare('SELECT * FROM printers WHERE id = ?').get(id);
   return r ? toPrinter(r) : null;
+}
+
+/** A printer that takes requests (one of this Maker's, when given), or null. */
+export function printerInService(id: number | null, makerId?: number | null): Printer | null {
+  const r = id === null ? undefined : db.prepare(`SELECT * FROM printers WHERE id = ? AND ${IN_SERVICE}`).get(id);
+  const p = r ? toPrinter(r) : null;
+  return p && (makerId === undefined || p.makerId === makerId) ? p : null;
 }
 
 // ---------- filaments ----------
@@ -101,6 +136,7 @@ function toFilament(r: Row, reserved: Map<number, number>, loaded: Map<number, s
   const used = usage.get(id);
   return {
     id,
+    makerId: num(r.maker_id),
     material: text(r.material),
     brand: text(r.brand),
     colorName: text(r.color_name),
@@ -124,13 +160,15 @@ function toFilament(r: Row, reserved: Map<number, number>, loaded: Map<number, s
   };
 }
 
-export function listFilaments(includeInactive = false): Filament[] {
+/** One Maker's spools, or (without one) those of every Maker with a printer to print them on. */
+export function listFilaments({ makerId, archived = false }: { makerId?: number; archived?: boolean } = {}): Filament[] {
   const reserved = reservedGrams();
   const loaded = loadedSpools();
   const usage = usageBySpool();
-  const rows = db
-    .prepare(`SELECT * FROM filaments ${includeInactive ? '' : 'WHERE active = 1'} ORDER BY material, color_name`)
-    .all();
+  const rows =
+    makerId === undefined
+      ? db.prepare(`SELECT * FROM filaments WHERE active = 1 AND maker_id IN (SELECT maker_id FROM printers WHERE ${IN_SERVICE}) ORDER BY material, color_name`).all()
+      : db.prepare(`SELECT * FROM filaments WHERE maker_id = ? ${archived ? '' : 'AND active = 1'} ORDER BY material, color_name`).all(makerId);
   return rows.map((r) => toFilament(r, reserved, loaded, usage));
 }
 
@@ -142,7 +180,10 @@ export function getFilament(id: number): Filament | null {
 // ---------- jobs ----------
 
 export interface JobFilter {
+  /** Sent by this person. */
   userId?: number;
+  /** Sent to this Maker. */
+  makerId?: number;
   statuses?: JobStatus[];
   ids?: number[];
   limit?: number;
@@ -160,6 +201,10 @@ export function listJobs(filter: JobFilter = {}, schedule: Schedule = computeSch
   if (filter.userId !== undefined) {
     where.push('j.user_id = ?');
     params.push(filter.userId);
+  }
+  if (filter.makerId !== undefined) {
+    where.push('j.maker_id = ?');
+    params.push(filter.makerId);
   }
   if (filter.statuses?.length) {
     where.push(`j.status IN (${filter.statuses.map(() => '?').join(', ')})`);
@@ -203,6 +248,12 @@ export function listJobs(filter: JobFilter = {}, schedule: Schedule = computeSch
     filamentsByJob.set(num(f.job_id), list);
   }
 
+  const makers = new Map<number, MakerContact | null>();
+  const makerOf = (id: number) => {
+    if (!makers.has(id)) makers.set(id, getMakerContact(id));
+    return makers.get(id)!;
+  };
+
   return rows.map((r) => {
     const id = num(r.id);
     const uploadId = text(r.upload_id);
@@ -218,6 +269,7 @@ export function listJobs(filter: JobFilter = {}, schedule: Schedule = computeSch
       filename: text(r.filename),
       format: text(r.format) as ModelFormat,
       hasThumbnail: fs.existsSync(path.join(uploadDir(uploadId), 'thumbnail.png')),
+      maker: r.maker_id === null ? null : makerOf(num(r.maker_id)),
       printerId: r.printer_id === null ? null : num(r.printer_id),
       printerName: textOrNull(r.printer_name),
       title: text(r.title),
