@@ -20,11 +20,11 @@ People paste a **MakerWorld link**, or upload their own model. Before they confi
 
 Other people's prints only show as busy time: names and print titles are visible to the person who sent the print and to the Maker who prints it, nobody else.
 
-They can also see each Maker's **filament inventory**, including which spools are loaded in the AMS, and **live printer status**: progress, layer and time left. They get an **email** when their print starts, finishes, fails or is declined, and when the Maker sends new details for it.
+They can also see each Maker's **filament inventory**, including which spools are loaded in the AMS, and **live printer status**: progress, layer and time left. They get an **email** when their print is accepted, starts, finishes, fails or is declined, when the Maker writes to them, and when the Maker sends new details for it.
 
 **MakerWorld links** are the quickest way in. After pasting one, people pick the print profile, if the model has several, and which of its plates to print. Profiles made for one of the printers here come first, marked with its name, such as "Suitable for A1". The time and filament are MakerWorld's own numbers for that profile, so nobody has to download anything. MakerWorld slices most profiles for several printers, so people see its numbers for the printer they pick. When it has none for that printer, they see the ones for the printer the profile was made for, marked as approximate. When you print it, the Queue's **Open on MakerWorld** button opens the exact profile; print it from there with *Open in Bambu Studio*. Tridi only reads a model's public details. MakerWorld files need a login, so Tridi never downloads them.
 
-A print that's set up but not sent is **saved as a draft** automatically. People can leave and pick it up later from *New print*, *My prints* or the home page.
+A print that's set up but not sent is **saved as a draft** automatically. People can leave and pick it up later from *New print*, *My prints* or the home page. A request that's still waiting can be **changed**, and a finished one **printed again**.
 
 The app is in **English and Turkish**. Everyone starts in their browser's language and can switch with **EN | TR** in the header, on the sign-in page, or on their account page. The choice is saved to their account, so it follows them to other devices and their emails use it too.
 
@@ -32,12 +32,14 @@ Colours are **light or dark**, following the phone's or computer's own setting. 
 
 A Maker gets:
 
+- a **page of their own** to share, where anyone sees the price of a MakerWorld model before signing up (see below)
 - a **queue** with ready-to-print sliced files
 - **new details for a request**: when the print turns out different from what the person agreed to, they decide whether to go on (see below)
 - **automatic tracking**: the printer starting and finishing a request updates it and deducts the filament
 - a **filament manager** that keeps every spool's grams right: a history of every change, weighing on a kitchen scale, your own prints counted too, spare rolls and a running-low list
 - a **payments** view that shows who owes what
-- emails about new requests, failed prints and low filament
+- **messages** with the person on each request
+- emails about requests, messages, failed prints and low filament
 
 ## Quick start
 
@@ -67,6 +69,7 @@ On first visit you create the first account. It's the **site owner** and a Maker
 3. **Settings → Your printing.** Set:
    - how people reach you and pay you
    - pricing (all prices are in Turkish lira, ₺)
+   - your own page, if you want one to share
 4. **Settings → The site.** Set:
    - the **app address** (e.g. `http://192.168.1.106:3000`), which is used in email links and the sign-up link
    - **email** (see below)
@@ -76,8 +79,8 @@ On first visit you create the first account. It's the **site owner** and a Maker
 
 | | User | Maker | Site owner |
 |---|---|---|---|
-| Send prints to any Maker, follow them, cancel while they wait | ✓ | ✓ | ✓ |
-| Own printers, filament, prices, queue and payments | | ✓ | ✓ |
+| Send prints to any Maker, follow them, change or cancel them while they wait | ✓ | ✓ | ✓ |
+| Own printers, filament, prices, queue, payments and page to share | | ✓ | ✓ |
 | Live status and automatic tracking | | | ✓ |
 | Email, Google sign-in, slicing, accounts | | | ✓ |
 
@@ -89,6 +92,22 @@ On first visit you create the first account. It's the **site owner** and a Maker
 - **Deleting a Maker's account** removes their printers and filament. Requests still open are closed, and the people who sent them get an email.
 
 An update from a version without Makers gives the printers, filament, settings and requests that were there to the first site owner. Everyone else becomes a User.
+
+## A Maker's own page
+
+Under **Settings → Your printing → Your own page**, a Maker can switch on a page with an address like `https://print.example.com/m/mert`, to share on Instagram or WhatsApp. It's off until they do.
+
+- **Anyone with the link** can paste a MakerWorld link there, pick the profile, plates, printer, colours and copies, and see the time and the itemised price. An account is only needed to send the request, and what they picked is still there after signing up. Uploading a file needs an account.
+- **It shows** the Maker's name and note, their printers with when each is next free, their filament colours, and their prices. It doesn't show what is being printed or for whom, how much is left on a spool, how to reach the Maker or how to pay.
+- **The address** is made from the Maker's name, and can be changed. Links with the old address stop working then.
+- Search engines are asked not to list the page. Visitors can look up 20 new models in 10 minutes, so that MakerWorld doesn't get more requests than people need.
+
+## From request to print
+
+1. **Accept.** A new request shows as *New* in the Queue, and as *Not accepted yet* to the person who sent it. **Accept** tells them by email that it will be printed. Starting a print, or agreeing on new details, counts as accepting too.
+2. **Messages.** Both sides can write on a request, from the Queue and from *My prints*, before, during and after the print. The other one gets an email with the message, and sees it on the home page. Answers go through the site, not by replying to the email.
+3. **Change.** While a request waits, the person can change its colours, copies, settings, printer (of the same Maker) and notes. It keeps its place in the queue, and the agreed price unless the printer, filament, copies or settings change. The Maker gets an email with what changed, and accepts it again. For another file, another profile or another Maker, they send a new request.
+4. **Print again.** On a request that's over, this makes a new draft with the same file and choices, to check and send.
 
 ## Live status from a Bambu Lab printer
 
@@ -194,10 +213,14 @@ Settings → The site → Email notifications takes any SMTP account. Every Make
 
 Use **Save & send me a test email** to check it. Each person can turn emails off on their account page.
 
+With email and the **app address** set, the sign-in page also offers **Forgot password?**. It emails a link for a new password, which works once, for one hour, and signs the person out everywhere else. Without them, the site owner sets a new password under **Settings → The site → People**.
+
 | Email | Sent to |
 |---|---|
-| New request, answer to new details, printer stopped a print, spool below 150 g | the Maker |
-| New details to accept or not, print started, ready (with how to pay), failed, declined | the person who sent it |
+| New request, change to a request, accepted request cancelled, answer to new details, printer stopped a print, spool below 150 g | the Maker |
+| Request accepted, new details to accept or not, print started, ready (with how to pay), failed, declined | the person who sent it |
+| Message on a request | the other side |
+| Link for a new password | whoever asked for it, also with emails turned off |
 
 ## Sign in with Google
 
@@ -236,6 +259,9 @@ server/            Express API (Node 24 runs the TypeScript directly, no build s
   google.ts        signing in with Google
   jobs-service.ts  request lifecycle (shared by the API and the tracker)
   changes.ts       new details for a request, and the person's answer
+  messages.ts      messages on a request
+  pages.ts         Makers' own pages: what people who aren't signed in may see
+  limit.ts         limits on how often something can be done
   estimate.ts      time, filament and price
   schedule.ts      printer timelines and "free at" times
   routes/          HTTP API

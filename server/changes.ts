@@ -96,11 +96,12 @@ export function answerChange(job: Job, accept: boolean, sentAt: unknown): Job {
     return cancelled;
   }
   tx(() => {
-    db.prepare("UPDATE jobs SET est_time_s = ?, est_grams = ?, price = ?, cost = ?, estimate_source = 'owner', change = NULL, updated_at = ? WHERE id = ?").run(
+    db.prepare("UPDATE jobs SET est_time_s = ?, est_grams = ?, price = ?, cost = ?, estimate_source = 'owner', change = NULL, accepted_at = ?, updated_at = ? WHERE id = ?").run(
       change.timeS,
       change.grams,
       change.price,
       JSON.stringify(costFor(job, change)),
+      job.acceptedAt ?? nowIso(), // both sides agree to these
       nowIso(),
       job.id,
     );

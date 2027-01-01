@@ -82,10 +82,13 @@ async function readModel(designId: number): Promise<MakerWorldModel> {
 
 const cache = new Map<number, { at: number; model: MakerWorldModel }>();
 
+/** Whether a model can be had without asking MakerWorld. */
+export const isCached = (designId: number) => Date.now() - (cache.get(designId)?.at ?? 0) < CACHE_MS;
+
 /** The model's details and print profiles (cached for a few minutes, or longer while MakerWorld has a problem). */
 export async function getMakerWorldModel(designId: number, linkedProfileId: number | null = null): Promise<MakerWorldModel> {
   const hit = cache.get(designId);
-  let model = hit && Date.now() - hit.at < CACHE_MS ? hit.model : null;
+  let model = hit && isCached(designId) ? hit.model : null;
   if (!model) {
     try {
       model = await readModel(designId);

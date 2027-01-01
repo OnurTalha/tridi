@@ -10,6 +10,7 @@ import { getLang, t, tr } from '../lib/i18n.tsx';
 import type { Kind } from '../../../shared/types.ts';
 
 type Mode = 'login' | 'register' | 'setup';
+const KINDS: Kind[] = ['user', 'maker'];
 
 /** What to say when someone comes back from Google without being signed in. Stopping there needs no message. */
 function googleProblem(result: string | null): string | null {
@@ -22,7 +23,10 @@ function googleProblem(result: string | null): string | null {
 export function AuthPage({ mode: requested }: { mode: 'login' | 'register' }) {
   const { me, refresh } = useAuth();
   const mode: Mode = me.needsSetup ? 'setup' : requested;
-  const from = (useLocation().state as { from?: string } | null)?.from;
+  const state = useLocation().state as { from?: string } | null;
+  const from = state?.from;
+  /** They come from a Maker's page with a print picked. */
+  const picked = !!from?.startsWith('/new?link=') && mode !== 'setup';
   const [params, setParams] = useSearchParams();
   // Kept here, because the address is cleaned up straight away so a reload doesn't show an old message.
   const [googleResult, setGoogleResult] = useState(() => params.get('google'));
@@ -30,8 +34,8 @@ export function AuthPage({ mode: requested }: { mode: 'login' | 'register' }) {
     if (params.has('google')) setParams({}, { replace: true });
   }, [params, setParams]);
   const connecting = mode === 'login' ? me.googleEmail : null;
-  // The landing page's link for people with a printer picks the answer for them.
-  const [kind, setKind] = useState<Kind | null>(() => (params.get('as') === 'maker' ? 'maker' : null));
+  // The landing page's link for people with a printer picks the answer for them, and so does a Maker's page.
+  const [kind, setKind] = useState<Kind | null>(() => KINDS.find((k) => k === params.get('as')) ?? null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState(connecting ?? '');
   const [password, setPassword] = useState('');
@@ -70,12 +74,11 @@ export function AuthPage({ mode: requested }: { mode: 'login' | 'register' }) {
           <h1>{copy.title}</h1>
           <p className="lead">{copy.lead}</p>
         </div>
+        {picked && !connecting && <Notice tone="info">{t('What you picked is kept. You’ll check it once more before you send it.')}</Notice>}
         {mode === 'register' && <KindChoice value={kind} onChange={setKind} />}
         {connecting ? (
           <Notice tone="info">
-            {tr('<b>{email}</b> already has an account here. Enter its password once to connect Google, and you won\'t need it again. Forgot it? Ask the site owner for a new one.', {
-              email: connecting,
-            })}
+            {tr("<b>{email}</b> already has an account here. Enter its password once to connect Google, and you won't need it again.", { email: connecting })}
           </Notice>
         ) : (
           me.google &&
@@ -105,6 +108,17 @@ export function AuthPage({ mode: requested }: { mode: 'login' | 'register' }) {
             autoFocus={!!connecting}
           />
         </Field>
+        {mode === 'login' && (
+          <p className="small forgot">
+            {me.passwordReset ? (
+              <Link to="/forgot" state={{ from, email }}>
+                {t('Forgot password?')}
+              </Link>
+            ) : (
+              <span className="muted">{t('Forgot your password? Ask the site owner for a new one.')}</span>
+            )}
+          </p>
+        )}
         {(error ?? googleProblem(googleResult)) && <ErrorNote>{error ?? googleProblem(googleResult)}</ErrorNote>}
         <button className="btn btn-primary btn-lg btn-block" disabled={busy}>
           {busy ? <span className="spinner" /> : copy.button}
@@ -112,12 +126,12 @@ export function AuthPage({ mode: requested }: { mode: 'login' | 'register' }) {
       </form>
       {mode === 'login' && (
         <p className="auth-switch">
-          {tr('New here? <link>Create an account</link>', {}, { link: (c) => <Link to="/register">{c}</Link> })}
+          {tr('New here? <link>Create an account</link>', {}, { link: (c) => <Link to={picked ? '/register?as=user' : '/register'} state={state}>{c}</Link> })}
         </p>
       )}
       {mode === 'register' && (
         <p className="auth-switch">
-          {tr('Already have an account? <link>Sign in</link>', {}, { link: (c) => <Link to="/login">{c}</Link> })}
+          {tr('Already have an account? <link>Sign in</link>', {}, { link: (c) => <Link to="/login" state={state}>{c}</Link> })}
         </p>
       )}
     </AuthFrame>

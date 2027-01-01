@@ -111,17 +111,20 @@ export function printerInService(id: number | null, makerId?: number | null): Pr
 
 // ---------- filaments ----------
 
-/** Grams promised to queued/printing jobs, per spool. While new details wait for an answer, the larger of the two amounts. */
-export function reservedGrams(): Map<number, number> {
+/**
+ * Grams promised to queued/printing jobs, per spool. While new details wait for an answer, the larger of
+ * the two amounts. `except`: a request that's being changed, so what it holds is free for it.
+ */
+export function reservedGrams(except = 0): Map<number, number> {
   const rows = db
     .prepare(
       `SELECT jf.filament_id AS id,
               SUM(MAX(jf.grams, COALESCE((SELECT n.value ->> 'grams' FROM json_each(j.change, '$.filaments') n WHERE n.value ->> 'slot' = jf.slot), 0))) AS grams
        FROM job_filaments jf JOIN jobs j ON j.id = jf.job_id
-       WHERE j.status IN ('queued', 'printing') AND jf.filament_id IS NOT NULL
+       WHERE j.status IN ('queued', 'printing') AND jf.filament_id IS NOT NULL AND j.id != ?
        GROUP BY jf.filament_id`,
     )
-    .all() as { id: number; grams: number }[];
+    .all(except) as { id: number; grams: number }[];
   return new Map(rows.map((r) => [r.id, r.grams]));
 }
 
@@ -172,9 +175,10 @@ export function listFilaments({ makerId, archived = false }: { makerId?: number;
   return rows.map((r) => toFilament(r, reserved, loaded, usage));
 }
 
-export function getFilament(id: number): Filament | null {
+/** `except`: see reservedGrams. */
+export function getFilament(id: number, except?: number): Filament | null {
   const r = db.prepare('SELECT * FROM filaments WHERE id = ?').get(id);
-  return r ? toFilament(r, reservedGrams(), new Map(), usageBySpool()) : null;
+  return r ? toFilament(r, reservedGrams(except), new Map(), usageBySpool()) : null;
 }
 
 // ---------- jobs ----------
@@ -217,7 +221,10 @@ export function listJobs(filter: JobFilter = {}, schedule: Schedule = computeSch
   const rows = db
     .prepare(
       `SELECT j.*, u.name AS user_name, p.name AS printer_name, p.model AS printer_model, p.nozzle AS printer_nozzle, up.filename, up.format,
-              CASE WHEN up.format = 'makerworld' THEN up.analysis END AS mw_analysis
+              CASE WHEN up.format = 'makerworld' THEN up.analysis END AS mw_analysis,
+              (SELECT COUNT(*) FROM messages m WHERE m.job_id = j.id) AS messages,
+              (SELECT COUNT(*) FROM messages m WHERE m.job_id = j.id AND m.read_at IS NULL AND m.user_id != j.user_id) AS new_for_user,
+              (SELECT COUNT(*) FROM messages m WHERE m.job_id = j.id AND m.read_at IS NULL AND m.user_id = j.user_id) AS new_for_maker
        FROM jobs j
        JOIN users u ON u.id = j.user_id
        JOIN uploads up ON up.id = j.upload_id
@@ -295,6 +302,8 @@ export function listJobs(filter: JobFilter = {}, schedule: Schedule = computeSch
       schedule: schedule.jobs.get(id) ?? null,
       change: r.change ? (JSON.parse(text(r.change)) as JobChange) : null,
       plates: toPlates(num(r.plates), r.plate_state),
+      acceptedAt: textOrNull(r.accepted_at),
+      messages: { total: num(r.messages), newForUser: num(r.new_for_user), newForMaker: num(r.new_for_maker) },
     } satisfies Job;
   });
 }

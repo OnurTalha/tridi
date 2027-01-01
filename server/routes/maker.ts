@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { me, requireMaker } from '../auth.ts';
 import { bodyOf, bool, num, optStr } from '../http.ts';
 import { getMakerSettings, saveMakerSettings } from '../settings.ts';
+import { pageAddressFor } from '../pages.ts';
 import type { MakerSettings } from '../../shared/types.ts';
 
 export const makerRouter = Router();
@@ -31,5 +32,12 @@ makerRouter.put('/', requireMaker, (req, res) => {
     wastePct: n('wastePct', 'Waste buffer', 200),
     notifyOwner: b.notifyOwner === undefined ? undefined : bool(b.notifyOwner),
   });
+  if (b.pageOn !== undefined || b.pageAddress !== undefined) {
+    const now = getMakerSettings(id);
+    const pageOn = b.pageOn === undefined ? now.pageOn : bool(b.pageOn);
+    const typed = b.pageAddress === undefined ? now.pageAddress : optStr(b.pageAddress, 'Address', 200);
+    // An address isn't taken before the page is on.
+    saveMakerSettings(id, { pageOn, pageAddress: pageOn || typed ? pageAddressFor(id, typed) : '' });
+  }
   res.json(getMakerSettings(id) satisfies MakerSettings);
 });

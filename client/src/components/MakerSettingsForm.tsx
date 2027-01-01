@@ -6,6 +6,8 @@ import { useToast } from '../lib/toast.tsx';
 import { firstName, money } from '../lib/format.ts';
 import { t, tr } from '../lib/i18n.tsx';
 import { ErrorNote, Field, Loading, Switch } from './ui.tsx';
+import { IconCopy, IconLink } from './icons.tsx';
+import { PAGE_ADDRESS_MAX, toPageAddress } from '../../../shared/page-address.ts';
 import { CURRENCY_SYMBOL } from '../../../shared/presets.ts';
 import type { MakerSettings } from '../../../shared/types.ts';
 
@@ -15,14 +17,17 @@ export function MakerSettingsForm() {
   const toast = useToast();
   const loaded = useApi<MakerSettings>('/maker');
   const [s, setS] = useState<MakerSettings | null>(null);
+  const [saved, setSaved] = useState<MakerSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (loaded.data) setS(loaded.data);
+    if (!loaded.data) return;
+    setS(loaded.data);
+    setSaved(loaded.data);
   }, [loaded.data]);
 
-  if (!s) return <Loading />;
+  if (!s || !saved) return <Loading />;
   const set = <K extends keyof MakerSettings>(k: K, v: MakerSettings[K]) => setS({ ...s, [k]: v });
   const numInput = (k: keyof MakerSettings, step = 0.01) => (
     <input type="number" min={0} step={step} value={s[k] as number} onChange={(e) => set(k, Number(e.target.value) as never)} />
@@ -33,12 +38,23 @@ export function MakerSettingsForm() {
     setSaving(true);
     setError(null);
     try {
-      setS(await api<MakerSettings>('/maker', { method: 'PUT', body: s }));
+      const now = await api<MakerSettings>('/maker', { method: 'PUT', body: s });
+      setS(now);
+      setSaved(now);
       toast(t('Settings saved.'));
     } catch (err) {
       setError(errorMessage(err));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function copyLink(link: string) {
+    try {
+      await navigator.clipboard.writeText(link);
+      toast(t('Link copied.'));
+    } catch {
+      prompt(t('Copy this link:'), link); // the clipboard only works over https
     }
   }
 
@@ -63,6 +79,49 @@ export function MakerSettingsForm() {
             <textarea value={s.announcement} onChange={(e) => set('announcement', e.target.value)} maxLength={1000} />
           </Field>
         </div>
+      </section>
+
+      <section className="card stack" id="page">
+        <h2>{t('Your own page')}</h2>
+        <p className="card-sub">
+          {t('One link to share on Instagram or WhatsApp. People paste a MakerWorld link there and see your price, and only need an account to send you the request.')}
+        </p>
+        <Switch checked={s.pageOn} onChange={(v) => set('pageOn', v)} label={t('Anyone with the link can open my page')} />
+        {(s.pageOn || s.pageAddress) && (
+          <Field
+            label={t('Address')}
+            hint={saved.pageOn && s.pageAddress !== saved.pageAddress ? t('Links you’ve already shared stop working when you change it.') : t('Leave empty to make one from your name.')}
+          >
+            <span className="address-input">
+              <span className="input-prefix">{location.host}/m/</span>
+              <input
+                type="text"
+                value={s.pageAddress}
+                onChange={(e) => set('pageAddress', e.target.value)}
+                onBlur={() => set('pageAddress', toPageAddress(s.pageAddress))}
+                maxLength={PAGE_ADDRESS_MAX}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+              />
+            </span>
+          </Field>
+        )}
+        {saved.pageOn && s.pageOn ? (
+          <div className="row">
+            <button type="button" className="btn btn-sm" onClick={() => copyLink(`${location.origin}/m/${saved.pageAddress}`)}>
+              <IconCopy /> {t('Copy link')}
+            </button>
+            <a className="btn btn-sm" href={`/m/${saved.pageAddress}`} target="_blank" rel="noreferrer">
+              <IconLink /> {t('Open your page')}
+            </a>
+          </div>
+        ) : (
+          s.pageOn && <p className="small muted">{t('Save your settings to get the link.')}</p>
+        )}
+        <p className="small muted">
+          {t('It shows your name and note, your printers with when they’re next free, your filament colours and your prices. It doesn’t show what you’re printing, who for, how to reach you or how to pay.')}
+        </p>
       </section>
 
       <section className="card stack">
@@ -115,7 +174,7 @@ export function MakerSettingsForm() {
         </div>
       </section>
 
-      <Switch checked={s.notifyOwner} onChange={(v) => set('notifyOwner', v)} label={t('Email me about new requests, failed prints and low filament')} />
+      <Switch checked={s.notifyOwner} onChange={(v) => set('notifyOwner', v)} label={t('Email me about requests, messages, failed prints and low filament')} />
 
       {error && <ErrorNote>{error}</ErrorNote>}
       <div className="row">

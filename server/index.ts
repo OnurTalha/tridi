@@ -14,12 +14,14 @@ import { cleanupOrphanUploads, uploadsRouter } from './routes/uploads.ts';
 import { jobsRouter, quoteRouter } from './routes/jobs.ts';
 import { makerRouter } from './routes/maker.ts';
 import { makerworldRouter } from './routes/makerworld.ts';
+import { pagesRouter } from './routes/pages.ts';
 import { slicerRouter } from './routes/slicer.ts';
 import { settingsRouter, usersRouter } from './routes/admin.ts';
 import { stopAllLinks, syncLinks } from './bambu.ts';
 import { startTracker } from './tracker.ts';
 import { startRunTracker } from './runs.ts';
 import { resetSliceQueue } from './slicer/index.ts';
+import { withPageInfo } from './pages.ts';
 
 const app = express();
 app.disable('x-powered-by');
@@ -37,6 +39,7 @@ api.use('/uploads', uploadsRouter);
 api.use('/quote', quoteRouter);
 api.use('/maker', makerRouter);
 api.use('/makerworld', makerworldRouter);
+api.use('/pages', pagesRouter);
 api.use('/jobs', jobsRouter);
 api.use('/slicer', slicerRouter);
 api.use('/settings', settingsRouter);
@@ -71,6 +74,10 @@ if (IS_PROD) {
     process.exit(1);
   }
   app.use(express.static(CLIENT_DIST, { index: false, maxAge: '7d' }));
+  app.get('/m/:address', (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache');
+    res.type('html').send(withPageInfo(fs.readFileSync(path.join(CLIENT_DIST, 'index.html'), 'utf8'), req.params.address));
+  });
   app.get('/{*path}', (_req, res) => {
     res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(path.join(CLIENT_DIST, 'index.html'));

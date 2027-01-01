@@ -6,16 +6,17 @@ When an idea is built, it moves to **Done** with the date.
 
 ## Up next
 
-### Cancelling a queued request puts it back as a draft
-
-Today, someone who wants to change a request (colour, copies, a note) has to cancel it and start over. Instead, cancelling could put it back in their drafts with everything filled in, so they adjust it and send it again.
-
-- This also covers editing a queued request: an **Edit** button could do the same in one step.
-- Only while the request is waiting in the queue, not once it's printing.
-
-*Added 2026-11-11.*
+Nothing picked yet.
 
 ## Ideas
+
+### Send a request without an account
+
+Someone on a Maker's own page could send the request with only a name and an email, and follow it from a link in the email. An account would come later, if they want one.
+
+*Notes:* needs a way to confirm the email address, and protection against bulk requests.
+
+*Added 2027-01-01.*
 
 ### Show when the printer needs attention
 
@@ -84,6 +85,11 @@ Only the site owner's printers have live status and automatic tracking, because 
 
 ## Done
 
+- **A Maker's own page:** a Maker can switch on a page to share. Anyone with the link pastes a MakerWorld link and sees the price, and only needs an account to send the request. *2027-01-01*
+- **Changing a waiting request and printing again:** people change colours, copies, settings or notes of a request while it waits, and it keeps its place in the queue. This replaces the idea that cancelling puts a request back as a draft. *Print again* makes a new draft from a request that's over. *2027-01-01*
+- **Accepting a request:** the Maker can say they'll print it before it starts, and the person gets an email. *2027-01-01*
+- **Messages on a request:** the person and the Maker can write to each other on the request, with an email to the other one. *2027-01-01*
+- **Forgotten password:** people get a link by email to set a new one, instead of asking the site owner. *2027-01-01*
 - **Makers and Users:** people say at sign-up whether they have a 3D printer or want something printed. Every Maker has their own printers, filament, prices, queue and payments, and sees only the requests sent to them. People pick whose printer to print on. *2027-01-01*
 - **Drafts:** an unsent print is saved automatically and can be continued later. *2026-11-11*
 - **Add spools from the AMS:** when the AMS holds spools that aren't in the inventory, the owner is asked whether to save each one. Bambu spools are recognised by their RFID tag; saved spools stay after they leave the AMS. *2026-11-12*

@@ -9,8 +9,10 @@ import { Badge, Empty, Loading } from '../components/ui.tsx';
 import { draftLink, draftTitle, editedAgo, useDrafts } from '../components/DraftList.tsx';
 import { MakerPrinters, byMaker } from '../components/MakerPrinters.tsx';
 import { MakerStart } from '../components/MakerStart.tsx';
+import { JobBadge } from '../components/JobCard.tsx';
+import { UnreadMessages } from '../components/Messages.tsx';
 import { IconAlert, IconPlus } from '../components/icons.tsx';
-import { JOB_STATUS, clock, firstName, money } from '../lib/format.ts';
+import { clock, firstName, money } from '../lib/format.ts';
 import { t } from '../lib/i18n.tsx';
 import { LOW_STOCK_G } from '../../../shared/presets.ts';
 import type { Filament, Job, PrinterWithAvailability } from '../../../shared/types.ts';
@@ -41,6 +43,7 @@ export function HomePage() {
     <>
       {isMaker && <AmsBanner candidates={ams.data} to="/filament?ams=1" />}
       {isMaker && <OwnPrintsBanner runs={runs.data} />}
+      <UnreadMessages />
 
       {myJobs.data
         ?.filter((j) => j.change)
@@ -168,7 +171,7 @@ export function HomePage() {
                           : t('Waiting for printer')}
                     </div>
                   </div>
-                  {j.change ? <Badge tone="warning">{t('Needs your answer')}</Badge> : <Badge tone={JOB_STATUS[j.status].tone}>{JOB_STATUS[j.status].label}</Badge>}
+                  <JobBadge job={j} />
                 </Link>
               ))}
             </div>

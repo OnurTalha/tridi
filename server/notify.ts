@@ -35,6 +35,11 @@ function transportFor(s: Settings): Transport | null {
 }
 
 export const emailConfigured = () => !!getSettings().smtpHost;
+/**
+ * Whether an email can carry a link that has to work, such as one for a new password. The address comes
+ * from Settings only: one taken from the request could be made to point at someone else's site.
+ */
+export const canEmailLinks = () => emailConfigured() && !!getSettings().publicUrl;
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
@@ -49,6 +54,8 @@ interface Mail {
   facts?: [string, string][];
   note?: string;
   button?: { label: string; path: string };
+  /** Below the card, in place of how to turn these emails off. */
+  footer?: string;
 }
 
 /**
@@ -92,7 +99,7 @@ function render(m: Mail, s: Settings): { html: string; text: string } {
     ${m.note ? `<div style="background:${c.sunken};border-radius:10px;padding:12px;margin-top:12px;font-size:14px;line-height:20px;white-space:pre-wrap">${esc(m.note)}</div>` : ''}
     ${url ? `<a href="${esc(url)}" style="display:inline-block;margin-top:16px;background:${c.filament};color:${c.onFilament};text-decoration:none;padding:10px 16px;border-radius:10px;font-size:14px;line-height:20px;font-weight:600">${esc(m.button!.label)}</a>` : ''}
   </div>
-  <p style="font-size:13px;line-height:18px;color:${c.inkMuted};margin:16px 0 0">${esc(translate(m.lang, 'You can turn these emails off on your account page.'))}</p>
+  <p style="font-size:13px;line-height:18px;color:${c.inkMuted};margin:16px 0 0">${esc(m.footer ?? translate(m.lang, 'You can turn these emails off on your account page.'))}</p>
 </div></body></html>`;
   const text = [
     m.heading,
@@ -101,6 +108,7 @@ function render(m: Mail, s: Settings): { html: string; text: string } {
     ...(m.facts ?? []).map(([k, v]) => `${k}: ${v}`),
     ...(m.note ? ['', m.note] : []),
     ...(url ? ['', `${m.button!.label}: ${url}`] : []),
+    ...(m.footer ? ['', m.footer] : []),
   ].join('\n');
   return { html, text };
 }
@@ -186,6 +194,28 @@ const first = (name: string) => name.trim().split(/\s+/)[0];
 const nameOf = (job: Job, lang: Lang) => job.maker?.name ?? translate(lang, 'The Maker');
 const colours = (job: Job) => job.filaments.map((f) => `${f.colorName} ${f.material}`).join(', ');
 
+// ---------- account ----------
+
+/** How long a link for a new password works. */
+export const RESET_MINUTES = 60;
+
+/** Goes out whatever they chose about emails: they just asked for it. */
+export function notifyPasswordReset(userId: number, token: string): void {
+  const r = db.prepare('SELECT email, name, language FROM users WHERE id = ?').get(userId) as { email: string; name: string; language: string };
+  const { lang } = toRecipient(r);
+  const { tx } = forLang(lang);
+  fireAndForget({
+    to: r.email,
+    lang,
+    subject: tx('Choose a new password'),
+    heading: tx('Choose a new password'),
+    lines: [tx('Hi {name}, open this link to set a new password. It works once, for one hour.', { name: first(r.name) })],
+    // After the #, so the secret never reaches a server log.
+    button: { label: tx('Set a new password'), path: `/reset#${token}` },
+    footer: tx('Someone asked for a new password for this email address. If it wasn’t you, you can ignore this email: your password stays as it is.'),
+  });
+}
+
 // ---------- events ----------
 
 export function notifyRequested(job: Job): void {
@@ -208,6 +238,86 @@ export function notifyRequested(job: Job): void {
     note: job.notes || undefined,
     button: { label: tx('Open the queue'), path: '/queue' },
   });
+}
+
+/** The Maker will print it. */
+export function notifyAccepted(job: Job): void {
+  const r = job.maker?.id === job.userId ? null : requester(job);
+  if (!r) return;
+  const { tx, money, when } = forLang(r.lang);
+  const v = { maker: nameOf(job, r.lang), title: job.title };
+  fireAndForget({
+    to: r.email,
+    lang: r.lang,
+    subject: tx('{maker} accepted your print: {title}', v),
+    heading: tx('{maker} accepted your print', v),
+    lines: [tx('“{title}” is in the queue. You’ll get an email when it starts.', v)],
+    facts: [
+      ...(job.schedule ? ([[tx('Starts around'), when(job.schedule.startAt)], [tx('Ready around'), when(job.schedule.endAt)]] as [string, string][]) : []),
+      [tx('Price'), money(job.price)],
+    ],
+    button: { label: tx('See your prints'), path: `/prints#job-${job.id}` },
+  });
+}
+
+/** An accepted request was cancelled: the Maker was counting on it. */
+export function notifyCancelled(job: Job): void {
+  const m = otherMaker(job);
+  if (!m) return;
+  const { tx } = forLang(m.lang);
+  const v = { name: job.userName, title: job.title };
+  fireAndForget({
+    to: m.email,
+    lang: m.lang,
+    subject: tx('{name} cancelled: {title}', v),
+    heading: tx('{name} cancelled the request', v),
+    lines: [tx('“{title}” left your queue, so you don’t need to print it.', v)],
+    button: { label: tx('Open the queue'), path: '/queue' },
+  });
+}
+
+/** The person changed a request that was waiting. `was` is how it looked before. */
+export function notifyEdited(job: Job, was: Job): void {
+  const m = otherMaker(job);
+  if (!m) return;
+  const { tx, money, hm } = forLang(m.lang);
+  const v = { name: job.userName, title: job.title };
+  fireAndForget({
+    to: m.email,
+    lang: m.lang,
+    subject: tx('{name} changed their request: {title}', v),
+    heading: tx('{name} changed their request', v),
+    lines: [tx('“{title}” kept its place in your queue. Have a look and accept it again.', v)],
+    facts: [
+      [tx('Printer'), fromTo(was.printerName ?? '—', job.printerName ?? '—')],
+      [tx('Copies'), fromTo(String(was.quantity), String(job.quantity))],
+      [tx('Time'), fromTo(hm(was.estTimeS), hm(job.estTimeS))],
+      [tx('Filament'), fromTo(`${Math.round(was.estGrams)} g · ${colours(was)}`, `${Math.round(job.estGrams)} g · ${colours(job)}`)],
+      [tx('Price'), fromTo(money(was.price), money(job.price))],
+    ],
+    note: job.notes || undefined,
+    button: { label: tx('Open the queue'), path: '/queue' },
+  });
+}
+
+/** A message on a request, to the other side of it. False when they get no email about it. */
+export function notifyMessage(job: Job, fromMaker: boolean, text: string): boolean {
+  const r = fromMaker ? requester(job) : otherMaker(job);
+  if (!r || !emailConfigured()) return false;
+  const { tx } = forLang(r.lang);
+  const v = { name: fromMaker ? nameOf(job, r.lang) : job.userName, title: job.title };
+  fireAndForget({
+    to: r.email,
+    lang: r.lang,
+    subject: tx('{name} wrote about “{title}”', v),
+    heading: tx('{name} sent you a message', v),
+    lines: [tx('About “{title}”:', v)],
+    note: text,
+    button: { label: tx('Answer'), path: `/${fromMaker ? 'prints' : 'queue'}?messages=${job.id}` },
+    // People would answer the email itself, which goes nowhere.
+    footer: tx('Answer on the site: replies to this email don’t reach {name}. You can turn these emails off on your account page.', v),
+  });
+  return true;
 }
 
 /** "19 h 14 min → 13 h 4 min", or just the value when it stays the same. */

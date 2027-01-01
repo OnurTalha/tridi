@@ -350,8 +350,8 @@ select.btn-sm { height: 32px; padding: 0 var(--space-2); font: var(--type-captio
 }
 .job-thumb img { width: 100%; height: 100%; object-fit: contain; }
 .job-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-.job-head { display: flex; justify-content: space-between; gap: var(--space-3); align-items: flex-start; }
-.job-head h3 { overflow-wrap: anywhere; }
+.job-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1) var(--space-3); align-items: flex-start; }
+.job-head h3 { flex: 1 1 7.5em; min-width: 0; overflow-wrap: anywhere; }
 .job-meta { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); color: var(--ink-muted); font: var(--type-caption); align-items: center; }
 .job-meta .price { color: var(--ink); font-weight: 600; }
 .job-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; margin-top: var(--space-1); }
@@ -781,3 +781,30 @@ dialog.modal::backdrop { background: rgb(21 19 15 / 0.5); }
 .start-steps .done b { color: var(--ink-muted); }
 .start-steps .done .start-mark { background: var(--done-soft); color: var(--done); }
 @media (max-width: 560px) { .start-steps li { flex-wrap: wrap; } .start-steps .grow { flex-basis: calc(100% - 28px - var(--space-3)); } .start-steps .btn { margin-left: calc(28px + var(--space-3)); } }
+
+/* ---------- a Maker's own page ---------- */
+.maker-page { padding-top: var(--space-5); }
+.maker-page .page-note { margin-top: calc(-1 * var(--space-3)); margin-bottom: var(--space-5); }
+.maker-layout .left { order: 1; }
+.price-bar { display: none; }
+@media (max-width: 900px) {
+  .price-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); position: sticky; bottom: var(--space-2); z-index: 2; padding: var(--space-3) var(--space-4); box-shadow: var(--shadow-pop); }
+  .price-bar b { font: var(--type-figure-lg); font-variant-numeric: tabular-nums; }
+}
+.page-printers { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.page-printers li > .small:last-child { display: block; }
+.page-spools { gap: var(--space-2); margin-top: var(--space-3); }
+/* The fixed start of an address, and the part to fill in. */
+.address-input { display: flex; align-items: stretch; flex-wrap: wrap; gap: var(--space-2); }
+.address-input input { flex: 1 1 160px; min-width: 0; width: auto; }
+.input-prefix { display: flex; align-items: center; font: var(--type-figure-sm); color: var(--ink-muted); overflow-wrap: anywhere; }
+
+/* ---------- messages on a request ---------- */
+.messages { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); max-height: 40vh; overflow-y: auto; }
+.messages li { max-width: 85%; align-self: flex-start; display: flex; flex-direction: column; gap: var(--space-1); }
+.messages li.mine { align-self: flex-end; align-items: flex-end; }
+.messages p { margin: 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--sunken); white-space: pre-wrap; overflow-wrap: anywhere; }
+.messages .mine p { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.count-new { font: var(--type-caption); font-weight: 600; color: var(--filament-strong); background: var(--filament-soft); border-radius: var(--radius-pill); padding: 0 var(--space-2); }
+.table-actions { flex-wrap: nowrap; justify-content: flex-end; gap: var(--space-2); }
+.forgot { margin: calc(-1 * var(--space-3)) 0 0; }

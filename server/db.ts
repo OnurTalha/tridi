@@ -261,6 +261,31 @@ const migrations: string[] = [
   INSERT INTO ams_skipped (maker_id, key, created_at) SELECT (SELECT MIN(id) FROM users WHERE role = 'admin'), key, created_at FROM ams_skipped_old;
   DROP TABLE ams_skipped_old;
   `,
+  // v12: a Maker's own page, messages on a request, accepting a request, and links for a new password.
+  // Each page has an address of its own. Nobody has to accept a print they sent themselves.
+  // read_at: when the other person saw a message. Only a hash of a password link's secret is kept.
+  `
+  CREATE UNIQUE INDEX maker_page_address ON maker_settings(value) WHERE key = 'pageAddress' AND value != '';
+
+  ALTER TABLE jobs ADD COLUMN accepted_at TEXT;
+  UPDATE jobs SET accepted_at = created_at WHERE user_id = maker_id;
+
+  CREATE TABLE messages (
+    id INTEGER PRIMARY KEY,
+    job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    body TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT ${NOW},
+    read_at TEXT
+  );
+  CREATE INDEX messages_job ON messages(job_id);
+
+  CREATE TABLE password_resets (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 const { user_version: current } = db.prepare('PRAGMA user_version').get() as { user_version: number };

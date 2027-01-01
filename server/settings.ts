@@ -33,6 +33,8 @@ const DEFAULT_MAKER_SETTINGS: MakerSettings = {
   roundTo: 0.5,
   wastePct: 5,
   notifyOwner: true,
+  pageOn: false,
+  pageAddress: '',
 };
 
 type Rows = { key: string; value: string }[];

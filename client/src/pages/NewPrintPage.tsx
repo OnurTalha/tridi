@@ -4,23 +4,23 @@ import { api, errorMessage, uploadModel } from '../api.ts';
 import { useSession } from '../lib/auth.tsx';
 import { useApi } from '../lib/useApi.ts';
 import { useToast } from '../lib/toast.tsx';
-import { autoPickFilaments } from '../lib/color.ts';
-import { pct, t, tm, tr } from '../lib/i18n.tsx';
-import { clock, decimal, duration, fileSize, grams, mm, money, relative, titleFromFilename } from '../lib/format.ts';
+import { autoPickFilaments } from '../../../shared/pick-filaments.ts';
+import { pct, t, tr } from '../lib/i18n.tsx';
+import { decimal, fileSize, mm, money, titleFromFilename } from '../lib/format.ts';
+import { readPicks, type Picks } from '../lib/picks.ts';
 import { LayerViewer } from '../components/LayerViewer.tsx';
 import { ModelViewer } from '../components/ModelViewer.tsx';
 import { platesFor } from '../../../shared/plates.ts';
-import { availabilityText } from '../components/PrinterCard.tsx';
 import { byMaker } from '../components/MakerPrinters.tsx';
+import { LinkCard, PrinterOption, QuoteDetails, SpoolPicker, isSlicing, modelPath, spoolHint, useMakerWorldModel } from '../components/PrintParts.tsx';
 import { DraftList, announceDraftsChanged, useDrafts } from '../components/DraftList.tsx';
-import { Badge, Empty, ErrorNote, Field, Issues, Loading, Meter, Modal, Segmented, Stepper, Swatch, Switch } from '../components/ui.tsx';
+import { Empty, ErrorNote, Field, Issues, Loading, Meter, Modal, Segmented, Stepper, Switch } from '../components/ui.tsx';
 import { IconCube, IconInfo, IconLink, IconUpload } from '../components/icons.tsx';
-import { MakerWorldPicker, findMakerWorldLink, initialChoice, nothingToChoose, type MakerWorldChoice } from '../components/MakerWorldPicker.tsx';
+import { MakerWorldPicker, initialChoice, nothingToChoose, type MakerWorldChoice } from '../components/MakerWorldPicker.tsx';
 import { DEFAULT_PRINT_SETTINGS, DRAFT_DAYS, INFILL_OPTIONS, LAYER_HEIGHTS } from '../../../shared/presets.ts';
 import type {
   Filament,
   Job,
-  MakerWorldModel,
   MakerWorldPick,
   PrintDraft,
   PrinterWithAvailability,
@@ -58,7 +58,15 @@ function largestPart(parts: ModelPart[]): [number, number, number] {
 
 const roughGrams = (a: UploadInfo['analysis']) => (a.mesh ? (a.mesh.volume / 1000) * 1.24 * 0.45 : 0);
 
+/** Changing a waiting request starts afresh, and so does leaving that for a new print. */
 export function NewPrintPage() {
+  const [params] = useSearchParams();
+  const changeId = Number(params.get('change')) || null;
+  return <PrintForm key={changeId ?? 'new'} changeId={changeId} />;
+}
+
+/** `changeId`: the waiting request that's being changed, instead of setting up a new one. */
+function PrintForm({ changeId }: { changeId: number | null }) {
   const { user } = useSession();
   const navigate = useNavigate();
   const toast = useToast();
@@ -68,8 +76,10 @@ export function NewPrintPage() {
   // The draft being edited lives in the URL, so refresh, back/forward and links all return to it.
   const [params, setParams] = useSearchParams();
   const draftId = params.get('draft');
-  // A pasted MakerWorld link, while its profile is being picked.
+  // A pasted MakerWorld link, while its profile is being picked. From a Maker's page it comes with what was picked there.
   const linkParam = params.get('link');
+  /** The request being changed, once it's loaded. */
+  const [request, setRequest] = useState<Job | null>(null);
 
   const [upload, setUpload] = useState<UploadInfo | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
@@ -110,10 +120,11 @@ export function NewPrintPage() {
   const sliced = !!analysis?.sliced && analysis.sliced.timeS > 0;
   const printer = printers.data?.find((p) => p.id === printerId) ?? null;
   // Spools already loaded in a printer come first: they print without a filament swap.
-  const allSpools = useMemo(
-    () => [...(filaments.data ?? [])].sort((a, b) => Number(!!b.loadedIn) - Number(!!a.loadedIn)),
-    [filaments.data],
-  );
+  const allSpools = useMemo(() => {
+    // What a request has reserved is free for the request itself.
+    const own = (id: number) => request?.filaments.reduce((s, f) => s + (f.filamentId === id ? f.grams : 0), 0) ?? 0;
+    return (filaments.data ?? []).map((f) => ({ ...f, available: f.available + own(f.id) })).sort((a, b) => Number(!!b.loadedIn) - Number(!!a.loadedIn));
+  }, [filaments.data, request]);
   // A printer only prints with its own Maker's spools.
   const spools = useMemo(() => spoolsOf(printer, allSpools), [printer, allSpools]);
   const firstSlot = analysis?.slots[0];
@@ -274,6 +285,29 @@ export function NewPrintPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draftId, loadedId, printers.data, filaments.data]);
 
+  // Open the request named in the URL.
+  useEffect(() => {
+    if (!changeId || request || !printers.data || !filaments.data) return;
+    let cancelled = false;
+    (async () => {
+      const job = await api<Job>(`/jobs/${changeId}`);
+      if (job.userId !== user.id || job.status !== 'queued' || job.change) throw new Error('Not waiting');
+      const info = await api<UploadInfo>(`/uploads/${job.uploadId}`);
+      if (cancelled) return;
+      const { title, notes, sourceUrl, printerId, settings, quantity } = job;
+      setRequest(job);
+      applyUpload({ ...info, draft: { title, notes, sourceUrl, printerId: printerId ?? undefined, settings, quantity, filaments: job.filaments } }, true);
+    })().catch(() => {
+      if (cancelled) return;
+      toast(t('That request can’t be changed any more.'), 'error');
+      navigate('/prints', { replace: true });
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [changeId, request, printers.data, filaments.data]);
+
   // The URL lost its draft (New print link, Back, "Use a different file"): save and show the upload step.
   const prevDraftRef = useRef(draftId);
   useEffect(() => {
@@ -303,7 +337,7 @@ export function NewPrintPage() {
     !!upload && !!analysis?.hasPreview && !upload.thumbnailFromFile && viewerReadyFor === upload.id && thumbHexRef.current.get(upload.id) !== primaryHex;
 
   useEffect(() => {
-    if (!upload || !draftBody) return;
+    if (!upload || !draftBody || changeId) return;
     if (savedRef.current === `${upload.id}|${draftBody}` && !wantThumb) return;
     if (pendingRef.current && pendingRef.current.id !== upload.id) void flushDraft(false);
     pendingRef.current = { id: upload.id, body: draftBody, thumbHex: wantThumb ? primaryHex : null };
@@ -346,6 +380,7 @@ export function NewPrintPage() {
     () =>
       upload && printerId
         ? {
+            jobId: changeId ?? undefined,
             uploadId: upload.id,
             printerId,
             settings: ps,
@@ -353,7 +388,7 @@ export function NewPrintPage() {
             filaments: (analysis?.slots ?? []).map((s) => ({ slot: s.slot, filamentId: picks[s.slot] ?? null })),
           }
         : null,
-    [upload, printerId, ps, quantity, picks, analysis],
+    [changeId, upload, printerId, ps, quantity, picks, analysis],
   );
 
   // Fetch the quote (debounced), then keep polling while the server slices for exact numbers.
@@ -394,16 +429,17 @@ export function NewPrintPage() {
     try {
       // The final view replaces a preview captured for the draft (never a thumbnail from the file).
       const thumbnail = upload.thumbnailFromFile ? undefined : (captureRef.current?.() ?? undefined);
-      const job = await api<Job>('/jobs', { body: { ...quoteBody, title, notes, sourceUrl, thumbnail, expectedTotal: quote.cost.total } });
+      const body = { ...quoteBody, title, notes, sourceUrl, thumbnail, expectedTotal: quote.cost.total };
+      const job = await api<Job>(changeId ? `/jobs/${changeId}` : '/jobs', { method: changeId ? 'PUT' : 'POST', body });
       pendingRef.current = null; // sent: the server has dropped the draft
-      toast(t('Print request sent.'));
+      toast(changeId ? t('Your request is updated.') : t('Print request sent.'));
       navigate(`/prints?new=${job.id}`);
     } catch (err) {
       toast(errorMessage(err), 'error');
       filaments.reload();
       printers.reload();
       setRefreshKey((k) => k + 1);
-      resave();
+      if (!changeId) resave();
     } finally {
       setSubmitting(false);
     }
@@ -438,18 +474,19 @@ export function NewPrintPage() {
     );
   }
 
-  // Opening a draft from the URL.
-  if (draftId && draftId !== loadedId) return <Loading />;
+  // Opening a draft or a request from the URL.
+  if (changeId ? !request : draftId && draftId !== loadedId) return <Loading />;
 
   // ---------- Step 1b: pick a profile from a MakerWorld link ----------
   if (!upload && linkParam) {
     return (
       <MakerWorldStep
         link={linkParam}
+        picks={readPicks(params)}
         printers={printers.data}
         onBack={() => navigate('/new')}
-        onCreated={(info) => {
-          applyUpload(info, false);
+        onCreated={(info, picks) => {
+          applyUpload(picks ? { ...info, draft: fromPicks(picks, info) } : info, !!picks);
           setParams({ draft: info.id }, { replace: true }); // Back from the details returns to the start
         }}
       />
@@ -495,7 +532,7 @@ export function NewPrintPage() {
 
   // ---------- Step 2: configure & quote ----------
   const slots = analysis!.slots;
-  const makers = byMaker(printers.data).sort((a, b) => Number(b.maker.id === user.id) - Number(a.maker.id === user.id));
+  const makers = byMaker(request ? printers.data.filter((p) => p.makerId === request.maker?.id) : printers.data).sort((a, b) => Number(b.maker.id === user.id) - Number(a.maker.id === user.id));
   const multi = slots.length > 1;
   const layerOptions = (
     LAYER_HEIGHTS.some((l) => Math.abs(l.value - ps.layerHeight) < 1e-6)
@@ -530,25 +567,37 @@ export function NewPrintPage() {
     <>
       <div className="page-header">
         <div>
-          <h1>{t('New print')}</h1>
-          <p>
-            {t('Check the details, then send the request.')} <SaveNote state={saveState} />
-          </p>
+          <h1>{request ? t('Change your request') : t('New print')}</h1>
+          {!request ? (
+            <p>
+              {t('Check the details, then send the request.')} <SaveNote state={saveState} />
+            </p>
+          ) : request.maker?.id === user.id ? (
+            <p>{t('It keeps its place in the queue.')}</p>
+          ) : (
+            <p>{t('It keeps its place in the queue. {maker} looks at it again and accepts it.', { maker: request.maker?.name ?? t('The Maker') })}</p>
+          )}
         </div>
-        <div className="row" style={{ gap: 'var(--space-2)' }}>
-          <button className="btn btn-ghost" onClick={discardDraft}>
-            {t('Delete draft')}
-          </button>
-          <button className="btn" onClick={reset}>
-            {mw ? t('Use a different link') : t('Use a different file')}
-          </button>
-        </div>
+        {request ? (
+          <Link to="/prints" className="btn">
+            {t('Leave it as it is')}
+          </Link>
+        ) : (
+          <div className="row" style={{ gap: 'var(--space-2)' }}>
+            <button className="btn btn-ghost" onClick={discardDraft}>
+              {t('Delete draft')}
+            </button>
+            <button className="btn" onClick={reset}>
+              {mw ? t('Use a different link') : t('Use a different file')}
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="new-layout">
         <div className="left">
           {mw ? (
-            <MakerWorldPanel upload={upload} pick={mw} colours={analysis!.slots.length} estimate={estimate} onChange={() => setChangingProfile(true)} />
+            <MakerWorldPanel upload={upload} pick={mw} colours={analysis!.slots.length} estimate={estimate} onChange={request ? undefined : () => setChangingProfile(true)} />
           ) : (
             <>
               {canShowLayers && hasPicture && (
@@ -650,7 +699,9 @@ export function NewPrintPage() {
 
           <section className="card">
             <h2>{t('Printer')}</h2>
-            <p className="card-sub">{t('Pick who prints it and on which printer. You see when each one could start.')}</p>
+            <p className="card-sub">
+              {request ? t('You see when each one could start. For another Maker, send a new request.') : t('Pick who prints it and on which printer. You see when each one could start.')}
+            </p>
             <div className="stack-lg">
               {makers.map(({ maker, printers: theirs }) => (
                 <div key={maker.id}>
@@ -663,17 +714,7 @@ export function NewPrintPage() {
                   )}
                   <div className="option-list">
                     {theirs.map((p) => (
-                      <button key={p.id} type="button" className={`option-card ${p.id === printerId ? 'on' : ''}`} onClick={() => choosePrinter(p)}>
-                        <span className="radio" />
-                        <span className="grow">
-                          <b>{p.name}</b> {p.model && <span className="small muted">· {p.model}</span>}
-                          <span className="small muted" style={{ display: 'block' }}>
-                            {availabilityText(p)}
-                            {p.maxColors > 1 ? ` · ${t('up to {n} colours', { n: p.maxColors })}` : ''}
-                          </span>
-                        </span>
-                        {p.availability.freeNow && <Badge tone="done">{t('Free')}</Badge>}
-                      </button>
+                      <PrinterOption key={p.id} printer={p} on={p.id === printerId} onPick={() => choosePrinter(p)} />
                     ))}
                   </div>
                 </div>
@@ -684,48 +725,19 @@ export function NewPrintPage() {
           <section className="card">
             <h2>{multi ? t('Colours') : t('Filament')}</h2>
             <p className="card-sub">
-              {multi ? t('This model uses {n} filaments. Pick a spool for each.', { n: slots.length }) : t('Pick the colour you want. Greyed-out spools have run out.')}
-              {spools.some((f) => f.loadedIn) && ` ${t('Spools marked AMS are loaded right now.')}`}
+              {spoolHint(slots.length, spools.some((f) => f.loadedIn))}
             </p>
             {spools.length === 0 ? (
               <p className="muted">{t('{maker} hasn’t listed any filament yet. Pick another printer, or try again later.', { maker: printer?.maker.name ?? t('The Maker') })}</p>
             ) : (
-              slots.map((slot) => {
-                const need = quote?.slots.find((s) => s.slot === slot.slot)?.grams ?? 0;
-                return (
-                  <div className="slot" key={slot.slot}>
-                    {(multi || slot.color || slot.type) && (
-                      <div className="slot-head">
-                        <b>{multi ? t('Colour {n}', { n: slot.slot }) : mw ? t('The profile uses') : t('Your file uses')}</b>
-                        {slot.color && <Swatch hex={slot.color} size={16} />}
-                        {slot.type && <span className="small muted">{slot.type}</span>}
-                        {need > 0 && <span className="small muted">· {t('needs about {grams}', { grams: grams(need) })}</span>}
-                      </div>
-                    )}
-                    <div className="swatch-grid">
-                      {spools.map((f) => (
-                        <button
-                          key={f.id}
-                          type="button"
-                          className={`swatch-option ${picks[slot.slot] === f.id ? 'on' : ''}`}
-                          disabled={f.available <= 0}
-                          onClick={() => setPicks((p) => ({ ...p, [slot.slot]: f.id }))}
-                          title={`${f.colorName} ${f.material}: ${t('{grams} available', { grams: grams(Math.max(0, f.available)) })}${f.loadedIn ? ` · ${t('loaded in {place}', { place: tm(f.loadedIn) })}` : ''}`}
-                        >
-                          <Swatch hex={f.colorHex} size={26} />
-                          <span className="t">
-                            <b>{f.colorName}</b>
-                            <span>
-                              {f.loadedIn && <span className="ams">AMS · </span>}
-                              {f.material} · {f.available > 0 ? grams(f.available) : t('out')}
-                            </span>
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })
+              <SpoolPicker
+                slots={slots}
+                spools={spools.map((f) => ({ ...f, left: f.available, inStock: f.available > 0, loaded: !!f.loadedIn }))}
+                picks={picks}
+                onPick={(slot, id) => setPicks((p) => ({ ...p, [slot]: id }))}
+                needs={quote?.slots}
+                fromProfile={!!mw}
+              />
             )}
           </section>
 
@@ -782,6 +794,7 @@ export function NewPrintPage() {
             stale={quoting}
             onSubmit={submit}
             canSubmitExtra={title.trim().length > 0}
+            changing={!!request}
             quantity={quantity}
           />
         </div>
@@ -792,6 +805,13 @@ export function NewPrintPage() {
     </>
   );
 }
+
+/** What was picked on a Maker's page, as if it had been saved here. */
+const fromPicks = (p: Picks, info: UploadInfo): PrintDraft => ({
+  printerId: p.printerId,
+  quantity: p.quantity,
+  filaments: p.spools && info.analysis.slots.map((s) => ({ slot: s.slot, filamentId: p.spools![s.slot] ?? null })),
+});
 
 /** "The MakerWorld profile's settings are used: 0.12 mm layers · 3 walls · 15% infill." */
 function profileSettingsText(mw: MakerWorldPick): string {
@@ -804,103 +824,35 @@ function profileSettingsText(mw: MakerWorldPick): string {
   return parts.length ? t("The MakerWorld profile's settings are used: {settings}.", { settings: parts.join(' · ') }) : t("The MakerWorld profile's settings are used.");
 }
 
-/** Step 1: paste a MakerWorld link. Pasting one goes straight on. */
-function LinkCard({ onLink }: { onLink: (link: string) => void }) {
-  const [value, setValue] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const go = (text: string) => {
-    const link = findMakerWorldLink(text);
-    if (link) onLink(link);
-    else if (!text.trim()) setError(t('Paste a link to a model on makerworld.com.'));
-    else if (/https?:\/\//i.test(text)) setError(t('Tridi can only read MakerWorld links. For other sites, download the file and upload it here.'));
-    else setError(t('Paste a link to a model on makerworld.com.'));
-  };
-  return (
-    <form
-      className="card stack"
-      onSubmit={(e) => {
-        e.preventDefault();
-        go(value);
-      }}
-    >
-      <div>
-        <h2>{t('Paste a MakerWorld link')}</h2>
-        <p className="card-sub" style={{ marginBottom: 0 }}>
-          {tr('Open the model on <b>makerworld.com</b> and copy its address, or tap <b>Share</b> and <b>Copy link</b> in the MakerWorld app.')}
-        </p>
-      </div>
-      <Field label={t('MakerWorld link')} hint={error ?? undefined} className={error ? 'has-error' : ''}>
-        <input
-          type="text"
-          inputMode="url"
-          autoComplete="off"
-          spellCheck={false}
-          placeholder="https://makerworld.com/en/models/…"
-          value={value}
-          onChange={(e) => {
-            setValue(e.target.value);
-            setError(null);
-          }}
-          onPaste={(e) => {
-            const text = e.clipboardData.getData('text');
-            const link = findMakerWorldLink(text);
-            if (link) {
-              e.preventDefault();
-              setValue(link);
-              onLink(link);
-            }
-          }}
-        />
-      </Field>
-      <div>
-        <button className="btn btn-primary">{t('Continue')}</button>
-      </div>
-    </form>
-  );
-}
-
-/** Loads a MakerWorld model's profiles; null while loading. `retry` asks again after an error. */
-function useMakerWorldModel(link: string) {
-  const [model, setModel] = useState<MakerWorldModel | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let cancelled = false;
-    setModel(null);
-    setError(null);
-    api<MakerWorldModel>(`/makerworld?link=${encodeURIComponent(link)}`)
-      .then((m) => !cancelled && setModel(m))
-      .catch((err) => !cancelled && setError(errorMessage(err)));
-    return () => {
-      cancelled = true;
-    };
-  }, [link, attempt]);
-  return { model, error, retry: () => setAttempt((n) => n + 1) };
-}
-
-/** Step 1b: which profile and plates to print. Skipped when the model has only one of each. */
+/** Step 1b: which profile and plates to print. Skipped when the model has only one of each, or when they're picked already. */
 function MakerWorldStep({
   link,
+  picks,
   printers,
   onBack,
   onCreated,
 }: {
   link: string;
+  /** What was picked on a Maker's page. */
+  picks: Picks | null;
   printers: PrinterWithAvailability[];
   onBack: () => void;
-  onCreated: (info: UploadInfo) => void;
+  onCreated: (info: UploadInfo, picks: Picks | null) => void;
 }) {
-  const { model, error: loadError, retry } = useMakerWorldModel(link);
+  const { model, error: loadError, retry } = useMakerWorldModel(modelPath(link));
   const [choice, setChoice] = useState<MakerWorldChoice | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const autoRef = useRef(false);
+  const skip = !!model && !!choice && (nothingToChoose(model) || choice.profileId === picks?.profileId);
 
   async function create(c: MakerWorldChoice) {
     setBusy(true);
     setError(null);
     try {
-      onCreated(await api<UploadInfo>('/uploads/makerworld', { body: { link, ...c } }));
+      const info = await api<UploadInfo>('/uploads/makerworld', { body: { link, ...c } });
+      // Spools picked for another profile's colours say nothing about this one's.
+      onCreated(info, picks?.printerId ? (c.profileId === picks.profileId ? picks : { ...picks, spools: undefined }) : null);
     } catch (err) {
       setError(errorMessage(err));
       setBusy(false);
@@ -909,9 +861,9 @@ function MakerWorldStep({
 
   useEffect(() => {
     if (!model) return;
-    const c = initialChoice(model, printers);
+    const c = initialChoice(model, printers, picks?.profileId ? { profileId: picks.profileId, plates: picks.plates ?? [] } : undefined);
     setChoice(c);
-    if (nothingToChoose(model) && !autoRef.current) {
+    if ((nothingToChoose(model) || c.profileId === picks?.profileId) && !autoRef.current) {
       autoRef.current = true;
       void create(c);
     }
@@ -924,7 +876,7 @@ function MakerWorldStep({
     </button>
   );
 
-  if (loadError || (error && (!model || nothingToChoose(model)))) {
+  if (loadError || (error && (!model || skip))) {
     return (
       <>
         <div className="page-header">
@@ -948,7 +900,7 @@ function MakerWorldStep({
     );
   }
 
-  if (!model || !choice || nothingToChoose(model)) {
+  if (!model || !choice || skip) {
     return (
       <>
         <div className="page-header">
@@ -1003,7 +955,8 @@ function MakerWorldPanel({
   pick: MakerWorldPick;
   colours: number;
   estimate: string;
-  onChange: () => void;
+  /** Not while changing a request: the profile stays. */
+  onChange?: () => void;
 }) {
   const [broken, setBroken] = useState(false);
   return (
@@ -1023,7 +976,7 @@ function MakerWorldPanel({
               <IconLink /> {t('{model} on MakerWorld', { model: pick.designTitle })}
             </a>
           </div>
-          {pick.choices && (
+          {pick.choices && onChange && (
             <button className="btn btn-sm" onClick={onChange}>
               {t('Change')}
             </button>
@@ -1082,7 +1035,7 @@ function ChangeProfile({
   onClose: () => void;
   onSaved: (info: UploadInfo) => void;
 }) {
-  const { model, error: loadError, retry } = useMakerWorldModel(pick.url);
+  const { model, error: loadError, retry } = useMakerWorldModel(modelPath(pick.url));
   const [choice, setChoice] = useState<MakerWorldChoice | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -1227,6 +1180,7 @@ function QuoteSummary(props: {
   submitting: boolean;
   onSubmit: () => void;
   canSubmitExtra: boolean;
+  changing: boolean;
   quantity: number;
 }) {
   const { quote: q } = props;
@@ -1239,121 +1193,11 @@ function QuoteSummary(props: {
     );
   }
   const c = q.cost;
-  const parts = c.material + c.electricity + c.machine + c.markup + c.fee;
-  const rounding = !c.minimumApplied && c.total - parts > 0.005 ? c.total - parts : 0;
-  const multi = q.slots.length > 1;
-  const slicing = q.slicing.status === 'queued' || q.slicing.status === 'running';
-  const badge =
-    q.source === 'slicer'
-      ? { tone: 'done' as const, text: t('Exact (sliced by Bambu Studio)') }
-      : q.approximate && slicing
-        ? { tone: 'queued' as const, text: t('Calculating exact numbers…') }
-        : q.source === 'geometry'
-          ? { tone: 'neutral' as const, text: t('Estimate') }
-          : q.approximate
-            ? { tone: 'neutral' as const, text: t('Approximate') }
-            : q.source === 'makerworld'
-              ? { tone: 'neutral' as const, text: t('From MakerWorld') }
-              : { tone: 'done' as const, text: t('Exact (from your file)') };
+  const slicing = isSlicing(q);
 
   return (
     <section className="card summary stack-lg" style={{ opacity: props.stale ? 0.7 : 1, transition: 'opacity .15s' }}>
-      <div className="row-between">
-        <h2>{t('Summary')}</h2>
-        <Badge tone={badge.tone}>{badge.text}</Badge>
-      </div>
-      {slicing && (
-        <div className="slicing-note">
-          <span className="spinner" />
-          <span>{t("Slicing with the printer's settings for the exact time, filament and price. This usually takes a few seconds.")}</span>
-        </div>
-      )}
-
-      <div className="stats">
-        <div className="stat">
-          <div className="label">{t('Print time')}</div>
-          <div className="value">{duration(q.timeS)}</div>
-          {props.quantity > 1 && <div className="sub">{t('{time} per copy', { time: duration(q.unitTimeS) })}</div>}
-        </div>
-        <div className="stat">
-          <div className="label">{t('Filament')}</div>
-          <div className="value">{grams(q.grams)}</div>
-          <div className="sub">{decimal(q.meters, 1)} m</div>
-        </div>
-        <div className="stat">
-          <div className="label">{t('Ready around')}</div>
-          <div className="value">{clock(q.endAt)}</div>
-          {q.startAt && <div className="sub">{t('starts {rel}', { rel: relative(q.startAt) })}</div>}
-        </div>
-      </div>
-
-      <table className="cost-table">
-        <tbody>
-          {multi ? (
-            q.slots.map((s) => {
-              const f = props.spools.find((x) => x.id === s.filamentId);
-              return (
-                <tr key={s.slot}>
-                  <td>
-                    <span className="row" style={{ gap: 'var(--space-2)' }}>
-                      {f && <Swatch hex={f.colorHex} size={14} />}
-                      {f ? `${f.colorName} ${f.material}` : t('Colour {n}', { n: s.slot })} <span className="muted small fig">{grams(s.grams)}</span>
-                    </span>
-                  </td>
-                  <td>{money(s.cost)}</td>
-                </tr>
-              );
-            })
-          ) : (
-            <tr>
-              <td>{t('Filament ({grams})', { grams: grams(q.grams) })}</td>
-              <td>{money(c.material)}</td>
-            </tr>
-          )}
-          {c.electricity > 0 && (
-            <tr>
-              <td>{t('Electricity')}</td>
-              <td>{money(c.electricity)}</td>
-            </tr>
-          )}
-          {c.machine > 0 && (
-            <tr>
-              <td>{t('Printer time ({time})', { time: duration(q.timeS) })}</td>
-              <td>{money(c.machine)}</td>
-            </tr>
-          )}
-          {c.markup > 0 && (
-            <tr>
-              <td>{t('Service')}</td>
-              <td>{money(c.markup)}</td>
-            </tr>
-          )}
-          {c.fee > 0 && (
-            <tr>
-              <td>{t('Handling')}</td>
-              <td>{money(c.fee)}</td>
-            </tr>
-          )}
-          {c.minimumApplied && (
-            <tr className="sub">
-              <td>{t('Minimum charge applies')}</td>
-              <td />
-            </tr>
-          )}
-          {rounding > 0 && (
-            <tr className="sub">
-              <td>{t('Rounded up')}</td>
-              <td>{money(rounding)}</td>
-            </tr>
-          )}
-          <tr className="total">
-            <td>{t('Total')}</td>
-            <td>{money(c.total)}</td>
-          </tr>
-        </tbody>
-      </table>
-
-      <Issues issues={q.issues} />
+      <QuoteDetails quote={q} spools={props.spools} quantity={props.quantity} />
 
       {props.paymentInfo && (
         <div className="job-note">
@@ -1371,7 +1215,7 @@ function QuoteSummary(props: {
         onClick={props.onSubmit}
         disabled={!q.canSubmit || !props.agreed || props.submitting || props.stale || slicing || !props.canSubmitExtra}
       >
-        {props.submitting ? <span className="spinner" /> : slicing ? t('Waiting for the exact price…') : t('Send print request')}
+        {props.submitting ? <span className="spinner" /> : slicing ? t('Waiting for the exact price…') : props.changing ? t('Send the changes') : t('Send print request')}
       </button>
       <p className="small muted" style={{ textAlign: 'center' }}>
         {tr('You can cancel any time before it starts, from <link>My prints</link>.', {}, { link: (c) => <Link to="/prints">{c}</Link> })}

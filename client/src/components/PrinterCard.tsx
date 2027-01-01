@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Badge, LayerProgress, Notice, Swatch, type Tone } from './ui.tsx';
 import { PRINTER_STATUS, clock, relative } from '../lib/format.ts';
 import { pct, t, tm, tr } from '../lib/i18n.tsx';
-import type { LiveState, PrinterWithAvailability } from '../../../shared/types.ts';
+import type { LiveState, PagePrinter, PrinterWithAvailability } from '../../../shared/types.ts';
 
 const LIVE_LABEL: Record<LiveState, { readonly label: string; tone: Tone }> = {
   idle: { get label() { return t('Idle'); }, tone: 'done' },
@@ -15,7 +15,7 @@ const LIVE_LABEL: Record<LiveState, { readonly label: string; tone: Tone }> = {
 };
 
 /** One-line availability summary, e.g. for the printer picker. */
-export function availabilityText(p: PrinterWithAvailability): string {
+export function availabilityText(p: Pick<PagePrinter, 'status' | 'availability'>): string {
   const a = p.availability;
   if (!a.available) return t('{status}: not taking prints right now', { status: PRINTER_STATUS[p.status].label });
   if (a.freeNow) return t('Free now');

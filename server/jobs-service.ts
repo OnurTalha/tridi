@@ -5,7 +5,7 @@
 import { db, nowIso, tx } from './db.ts';
 import { HttpError, badRequest, conflict, num, type Body } from './http.ts';
 import { getJob, printerInService, type PlateState } from './repo.ts';
-import { notifyCompleted, notifyFailed, notifyLowStock, notifyPlateStopped, notifyRejected, notifyStarted } from './notify.ts';
+import { notifyAccepted, notifyCancelled, notifyCompleted, notifyFailed, notifyLowStock, notifyPlateStopped, notifyRejected, notifyStarted } from './notify.ts';
 import { logSpool, type SpoolChangeResult } from './spools.ts';
 import type { Job, JobStatus } from '../shared/types.ts';
 
@@ -53,6 +53,17 @@ function requireAnswer(job: Job) {
   if (job.change) throw conflict('This print is waiting for an answer about its new details.');
 }
 
+/** The Maker says they'll print it. */
+export function acceptJob(job: Job): Job {
+  if (job.status !== 'queued') throw conflict('Only waiting requests can be accepted.');
+  if (job.acceptedAt) return job;
+  requireAnswer(job);
+  db.prepare('UPDATE jobs SET accepted_at = ?, updated_at = ? WHERE id = ?').run(nowIso(), nowIso(), job.id);
+  const updated = getJob(job.id)!;
+  notifyAccepted(updated);
+  return updated;
+}
+
 export function startJob(job: Job, printerId: number | null): Job {
   if (job.status !== 'queued') throw conflict('Only queued prints can be started.');
   requireAnswer(job);
@@ -63,7 +74,7 @@ export function startJob(job: Job, printerId: number | null): Job {
     throw conflict(`${printer.name} is already printing something. Finish that print first.`);
   }
   tx(() => {
-    setStatus(job.id, 'printing', { started_at: nowIso(), printer_id: printer.id });
+    setStatus(job.id, 'printing', { started_at: nowIso(), printer_id: printer.id, accepted_at: job.acceptedAt ?? nowIso() });
     db.prepare("UPDATE printers SET status = 'printing', busy_until = NULL WHERE id = ?").run(printer.id);
   });
   const updated = getJob(job.id)!;
@@ -162,13 +173,17 @@ export function rejectJob(job: Job, note: string): Job {
 export function cancelJob(job: Job, note: string): Job {
   if (job.status !== 'queued') throw conflict('Only prints that have not started yet can be cancelled.');
   setStatus(job.id, 'cancelled', { finished_at: nowIso(), status_note: note });
-  return getJob(job.id)!;
+  const updated = getJob(job.id)!;
+  // After new details, the Maker hears about it with the answer (changes.ts).
+  if (job.acceptedAt && !job.change) notifyCancelled(updated);
+  return updated;
 }
 
 export function requeueJob(job: Job): Job {
   if (job.status === 'queued' || job.status === 'printing') throw conflict('This print is already active.');
   db.prepare('UPDATE job_filaments SET used_grams = NULL WHERE job_id = ?').run(job.id);
-  setStatus(job.id, 'queued', { started_at: null, finished_at: null, status_note: '' });
+  // The Maker put it back themselves, so they mean to print it.
+  setStatus(job.id, 'queued', { started_at: null, finished_at: null, status_note: '', accepted_at: job.acceptedAt ?? nowIso() });
   return getJob(job.id)!;
 }
 
